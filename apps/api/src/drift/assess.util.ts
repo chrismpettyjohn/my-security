@@ -1,6 +1,6 @@
 import {expectedBlinkState, type BlinkState, type MismatchCause, type SimplisafeState, type SystemState} from '@security/shared';
 
-export const DRIFT_GRACE_MS = 90_000;
+const DRIFT_GRACE_MS = 90_000;
 
 export interface DriftInput {
   now: Date;
