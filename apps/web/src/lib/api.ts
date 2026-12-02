@@ -1,0 +1,61 @@
+import {API_URL} from '../config';
+import {storage} from './storage';
+import type {User} from '@security/shared';
+import {createResource, createSignal} from 'solid-js';
+
+const TOKEN_KEY = 'security.token';
+
+const [token, setTokenSignal] = createSignal<string | null>(storage.get(TOKEN_KEY));
+export {token};
+
+export function setToken(t: string | null) {
+  storage.set(TOKEN_KEY, t);
+  setTokenSignal(t);
+}
+
+export const logout = () => setToken(null);
+
+class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function api<T = unknown>(path: string, init: {method?: string; body?: unknown} = {}): Promise<T> {
+  const t = token();
+  const res = await fetch(`${API_URL}${path}`, {
+    method: init.method ?? (init.body ? 'POST' : 'GET'),
+    headers: {
+      ...(init.body ? {'Content-Type': 'application/json'} : {}),
+      ...(t ? {Authorization: `Bearer ${t}`} : {}),
+    },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+  });
+  if (res.status === 401 && t) setToken(null);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const m = data?.message;
+    throw new ApiError(res.status, typeof m === 'string' ? m : m?.fieldErrors ? JSON.stringify(m.fieldErrors) : res.statusText);
+  }
+  return data as T;
+}
+
+export const [me] = createResource(token, () => api<User>('/auth/me'));
+
+const COMMAND_POLL_MS = 1500;
+const COMMAND_TIMEOUT_MS = 3 * 60_000;
+
+export async function runCommand(path: string, body: unknown = {}): Promise<void> {
+  const {commandId} = await api<{commandId: string}>(path, {body});
+  const deadline = Date.now() + COMMAND_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, COMMAND_POLL_MS));
+    const c = await api<{status: string; error: string | null}>(`/commands/${commandId}`);
+    if (c.status === 'done') return;
+    if (c.status === 'failed') throw new Error(c.error ?? 'The bridge could not complete that');
+  }
+  throw new Error('The bridge has not picked this up yet. It will still run when the bridge checks in.');
+}
