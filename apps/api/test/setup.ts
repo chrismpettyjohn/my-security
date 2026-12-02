@@ -1,0 +1,9 @@
+process.env.POSTGRES_HOST ??= 'localhost';
+process.env.POSTGRES_PORT ??= '5434';
+process.env.POSTGRES_USER ??= 'security';
+process.env.POSTGRES_PASS ??= 'security';
+process.env.POSTGRES_NAME = process.env.TEST_POSTGRES_NAME ?? 'security_test';
+process.env.JWT_SECRET ??= 'test-secret';
+process.env.POSTGRES_ENCRYPTION_KEY ??= 'test-encryption-key';
+process.env.DISCORD_CLIENT_ID ??= 'test';
+process.env.DISCORD_CLIENT_SECRET ??= 'test';
