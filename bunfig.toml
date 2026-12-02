@@ -1,2 +1,0 @@
-[test]
-preload = ["./apps/api/test/setup.ts"]
