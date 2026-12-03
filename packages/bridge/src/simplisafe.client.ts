@@ -7,7 +7,7 @@ const AUTH_BASE = 'https://auth.simplisafe.com';
 const API_BASE = 'https://api.simplisafe.com/v1';
 const CLIENT_ID = '42aBZ5lYrVW12jfOuu3CQROitwxg9sN5';
 const REDIRECT_URI = 'com.simplisafe.mobile://auth.simplisafe.com/ios/com.simplisafe.mobile/callback';
-const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Safari/605.1.15';
+export const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Safari/605.1.15';
 const REFRESH_MARGIN_MS = 60_000;
 const SCOPE = 'offline_access email openid https://api.simplisafe.com/scopes/user:platform';
 const AUTH0_CLIENT = 'eyJ2ZXJzaW9uIjoiMi4zLjIiLCJuYW1lIjoiQXV0aDAuc3dpZnQiLCJlbnYiOnsic3dpZnQiOiI1LngiLCJpT1MiOiIxNi4zIn19';
@@ -100,7 +100,7 @@ interface TokenResponse {
 interface Subscription {
   sid: number | string;
   status?: {hasBaseStation?: boolean};
-  location?: {street1?: string; system?: {version?: number; alarmState?: string}};
+  location?: {locationName?: string; street1?: string; system?: {version?: number; alarmState?: string}};
 }
 
 const USER_ID_CLAIM = 'http://simplisafe.com/uid';
@@ -126,6 +126,7 @@ export class SimplisafeClient {
   private tokens: SimplisafeTokens | null;
   private rotated = false;
   private pending: {session: LoginSession; page: Auth0Page; form: Auth0Form} | null = null;
+  private refreshing: Promise<void> | null = null;
 
   constructor(credentials: Pick<SimplisafeCredentials, 'accessToken' | 'refreshToken' | 'accessExpiresAt' | 'userId'>) {
     this.tokens =
@@ -263,7 +264,12 @@ export class SimplisafeClient {
     this.tokens!.userId = await this.fetchUserId();
   }
 
-  private async refresh(): Promise<void> {
+  private refresh(): Promise<void> {
+    this.refreshing ??= this.doRefresh().finally(() => (this.refreshing = null));
+    return this.refreshing;
+  }
+
+  private async doRefresh(): Promise<void> {
     if (!this.tokens) throw new Error('SimpliSafe is not linked');
     await this.token({grant_type: 'refresh_token', client_id: CLIENT_ID, refresh_token: this.tokens.refreshToken}, {'Auth0-Client': AUTH0_CLIENT});
   }
@@ -319,6 +325,13 @@ export class SimplisafeClient {
     }
   }
 
+  async eventAuth(): Promise<{token: string; userId: string}> {
+    if (!this.tokens) throw new Error('SimpliSafe is not linked');
+    if (Date.parse(this.tokens.accessExpiresAt) - Date.now() < REFRESH_MARGIN_MS) await this.refresh();
+    this.tokens.userId ??= await this.fetchUserId();
+    return {token: this.tokens.accessToken, userId: this.tokens.userId};
+  }
+
   async listSystems(): Promise<SimplisafeSystem[]> {
     if (!this.tokens) throw new Error('SimpliSafe is not linked');
     this.tokens.userId ??= await this.fetchUserId();
@@ -330,7 +343,7 @@ export class SimplisafeClient {
       .filter(s => s.status?.hasBaseStation !== false && s.location?.system)
       .map(s => ({
         id: String(s.sid),
-        name: s.location?.street1?.trim() || `System ${s.sid}`,
+        name: s.location?.locationName?.trim() || s.location?.street1?.trim() || `System ${s.sid}`,
         state: parseSimplisafeState(s.location?.system?.alarmState),
       }));
   }
