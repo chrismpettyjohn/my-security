@@ -1,7 +1,8 @@
 import {blinkTarget} from './sync-rule';
 import {HttpError, request} from './http';
 import {BlinkClient} from './blink.client';
-import {SimplisafeClient, type SimplisafeSystem} from './simplisafe.client';
+import {SimplisafeEvents, type SimplisafeEvent} from './simplisafe.events';
+import {SimplisafeClient, USER_AGENT, type SimplisafeSystem} from './simplisafe.client';
 import {
   errorMessage,
   type BridgeAction,
@@ -12,9 +13,11 @@ import {
   type SimplisafeState,
 } from '@security/shared';
 
-export const BRIDGE_VERSION = 3;
+export const BRIDGE_VERSION = 4;
 const DEFAULT_POLL_MS = 10_000;
-const FOLLOW_UP_MS = 1_500;
+const FAST_MS = 1_000;
+const SIMPLISAFE_FAST_MS = 8_000;
+const BLINK_FAST_MS = 20_000;
 
 type Command = BridgeSyncResult['commands'][number];
 type Log = (message: string) => void;
@@ -37,6 +40,12 @@ export class BridgeRunner {
   private report: Pick<BridgeSyncInput, 'simplisafe' | 'blink'> = {};
   private lastSimplisafe = new Map<string, SimplisafeState>();
   private tokenRejected = false;
+  private events: SimplisafeEvents | null = null;
+  private simplisafeFastUntil = 0;
+  private blinkFastUntil = 0;
+  private blinkExpected = new Map<string, boolean>();
+  private wakeRequested = false;
+  private wakeUp: (() => void) | null = null;
   private readonly log: Log;
 
   constructor(private readonly options: RunnerOptions) {
@@ -44,11 +53,41 @@ export class BridgeRunner {
   }
 
   async tick(): Promise<number> {
-    const hadCommands = this.commands.length > 0;
+    this.wakeRequested = false;
     await this.runCommands();
     await this.poll();
     await this.sync();
-    return hadCommands || this.commands.length > 0 ? FOLLOW_UP_MS : this.config.pollMs;
+    const now = Date.now();
+    if (this.blinkExpected.size === 0) this.blinkFastUntil = 0;
+    const fast = this.commands.length > 0 || now < this.simplisafeFastUntil || now < this.blinkFastUntil;
+    if (!fast) this.blinkExpected.clear();
+    return fast ? FAST_MS : this.config.pollMs;
+  }
+
+  sleep(ms: number): Promise<void> {
+    if (this.wakeRequested) return Promise.resolve();
+    return new Promise(resolve => {
+      const timer = setTimeout(done, ms);
+      function done() {
+        clearTimeout(timer);
+        resolve();
+      }
+      this.wakeUp = () => {
+        this.wakeUp = null;
+        done();
+      };
+    });
+  }
+
+  private wake() {
+    this.wakeRequested = true;
+    this.wakeUp?.();
+  }
+
+  private onSimplisafeEvent(event: SimplisafeEvent) {
+    this.log(`SimpliSafe event ${event.cid} on ${event.systemId}${event.info ? `: ${event.info}` : ''}`);
+    this.simplisafeFastUntil = Date.now() + SIMPLISAFE_FAST_MS;
+    this.wake();
   }
 
   private async runCommands() {
@@ -109,6 +148,7 @@ export class BridgeRunner {
       case 'simplisafe_set_state':
         if (!this.simplisafe?.client.linked) throw new Error('SimpliSafe is not linked');
         await this.simplisafe.client.setState(command.systemId, command.state);
+        this.simplisafeFastUntil = Date.now() + SIMPLISAFE_FAST_MS;
         this.log(`SimpliSafe set to ${command.state}`);
         return;
       case 'blink_set_armed': {
@@ -127,6 +167,8 @@ export class BridgeRunner {
     let error: string | undefined;
     try {
       await this.blink!.client.setArmed(networkId, armed);
+      this.blinkExpected.set(networkId, armed);
+      this.blinkFastUntil = Date.now() + BLINK_FAST_MS;
     } catch (e) {
       error = errorMessage(e);
     }
@@ -147,8 +189,8 @@ export class BridgeRunner {
   private async poll() {
     this.report = {};
     const systems = await this.pollSimplisafe();
-    await this.pollBlink();
     if (systems) await this.applySyncRule(systems);
+    await this.pollBlink();
   }
 
   private async pollSimplisafe(): Promise<SimplisafeSystem[] | null> {
@@ -169,6 +211,7 @@ export class BridgeRunner {
     if (!blink?.linked) return;
     try {
       const networks = await blink.listNetworks();
+      for (const n of networks) if (this.blinkExpected.get(n.id) === n.armed) this.blinkExpected.delete(n.id);
       this.report.blink = {ok: true, networks, tokens: blink.takeRotatedTokens()};
     } catch (e) {
       this.report.blink = {ok: false, error: errorMessage(e), networks: [], tokens: blink.takeRotatedTokens()};
@@ -201,11 +244,16 @@ export class BridgeRunner {
     };
     let result: BridgeSyncResult;
     try {
-      result = await request<BridgeSyncResult>('Sync', `${this.options.apiUrl}/bridge/sync`, {
-        method: 'POST',
-        headers: {authorization: `Bearer ${this.options.token}`, 'content-type': 'application/json'},
-        body: JSON.stringify(body),
-      }, res => res.ok && this.options.onBridgeVersion?.(res.headers.get('x-bridge-version')));
+      result = await request<BridgeSyncResult>(
+        'Sync',
+        `${this.options.apiUrl}/bridge/sync`,
+        {
+          method: 'POST',
+          headers: {authorization: `Bearer ${this.options.token}`, 'content-type': 'application/json'},
+          body: JSON.stringify(body),
+        },
+        res => res.ok && this.options.onBridgeVersion?.(res.headers.get('x-bridge-version')),
+      );
     } catch (e) {
       if (e instanceof HttpError && e.status === 401) {
         if (!this.tokenRejected) this.log('Bridge token was rejected. It may have been removed in Settings. Reinstall with a new token.');
@@ -227,9 +275,21 @@ export class BridgeRunner {
       if (this.simplisafe) this.log('SimpliSafe unlinked');
       this.simplisafe = null;
       this.lastSimplisafe.clear();
+      this.events?.stop();
+      this.events = null;
     } else if (simplisafe) {
-      this.simplisafe = {client: new SimplisafeClient(simplisafe), version: simplisafe.version};
+      const client = new SimplisafeClient(simplisafe);
+      this.simplisafe = {client, version: simplisafe.version};
       this.lastSimplisafe.clear();
+      this.events?.stop();
+      this.events = client.linked
+        ? new SimplisafeEvents(
+            () => client.eventAuth(),
+            e => this.onSimplisafeEvent(e),
+            this.log,
+            USER_AGENT,
+          )
+        : null;
     }
     if (blink === null) {
       if (this.blink) this.log('Blink unlinked');

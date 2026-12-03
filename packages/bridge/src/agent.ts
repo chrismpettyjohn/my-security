@@ -28,5 +28,5 @@ for (;;) {
   } catch (e) {
     log(errorMessage(e));
   }
-  await Bun.sleep(wait);
+  await runner.sleep(wait);
 }
