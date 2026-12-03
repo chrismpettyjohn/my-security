@@ -1,7 +1,8 @@
 import {For, Show} from 'solid-js';
-import {Glyph, IconTile, TILE} from '../lib/icons';
+import {Glyph, TILE} from './icons';
 import type {TimelineEntry} from '@security/shared';
 import {clock, dayLabel, duration} from '../lib/format';
+import {Badge, Cell, IconTile, ListSection} from 'my-design-kit';
 import {CAUSE_LABEL, SOURCE_LABEL, stateLabel, stateTone} from '../lib/labels';
 
 function groupByDay(entries: TimelineEntry[]) {
@@ -20,43 +21,44 @@ function Entry(p: {entry: TimelineEntry}) {
   switch (e.type) {
     case 'state':
       return (
-        <div class="cell">
-          <IconTile color={e.systemKind === 'simplisafe' ? TILE.simplisafe : TILE.blink}>
-            {e.systemKind === 'simplisafe' ? Glyph.shield() : Glyph.camera()}
-          </IconTile>
-          <span class="grow">
-            <span class="title">{e.systemName}</span>
-            <span class="detail">
+        <Cell
+          lead={
+            <IconTile color={e.systemKind === 'simplisafe' ? TILE.simplisafe : TILE.blink}>
+              {e.systemKind === 'simplisafe' ? Glyph.shield() : Glyph.camera()}
+            </IconTile>
+          }
+          title={e.systemName}
+          detail={
+            <>
               {e.from ? `${stateLabel(e.from)} → ` : ''}
               {stateLabel(e.to)} · {SOURCE_LABEL[e.source]}
-            </span>
-          </span>
-          <span class={`badge ${stateTone(e.to)}`}>{stateLabel(e.to)}</span>
-          <span class="value">{clock(e.at)}</span>
-        </div>
+            </>
+          }
+          value={clock(e.at)}
+        >
+          <Badge tone={stateTone(e.to)}>{stateLabel(e.to)}</Badge>
+        </Cell>
       );
     case 'action':
       return (
-        <div class="cell">
-          <IconTile color={e.ok ? TILE.sync : TILE.alert}>{e.ok ? Glyph.sync() : Glyph.alert()}</IconTile>
-          <span class="grow">
-            <span class="title">
-              {e.ok ? (e.action === 'arm' ? 'Armed' : 'Disarmed') : `Failed to ${e.action}`} {e.systemName}
-            </span>
-            <span class={`detail ${e.ok ? '' : 'tl-error'}`}>
+        <Cell
+          lead={<IconTile color={e.ok ? TILE.sync : TILE.alert}>{e.ok ? Glyph.sync() : Glyph.alert()}</IconTile>}
+          title={`${e.ok ? (e.action === 'arm' ? 'Armed' : 'Disarmed') : `Failed to ${e.action}`} ${e.systemName}`}
+          detail={
+            <span class={e.ok ? undefined : 'tl-error'}>
               {e.manual ? 'from MySecurity' : 'by sync'} · {e.latencyMs} ms{e.error ? ` · ${e.error}` : ''}
             </span>
-          </span>
-          <span class="value">{clock(e.at)}</span>
-        </div>
+          }
+          value={clock(e.at)}
+        />
       );
     case 'mismatch':
       return (
-        <div class="cell">
-          <IconTile color={TILE.alert}>{e.mismatch.cause === 'bridge_offline' ? Glyph.plug() : Glyph.alert()}</IconTile>
-          <span class="grow">
-            <span class="title">{CAUSE_LABEL[e.mismatch.cause]}</span>
-            <span class="detail">
+        <Cell
+          lead={<IconTile color={TILE.alert}>{e.mismatch.cause === 'bridge_offline' ? Glyph.plug() : Glyph.alert()}</IconTile>}
+          title={CAUSE_LABEL[e.mismatch.cause]}
+          detail={
+            <>
               <Show when={e.mismatch.networks.length}>
                 {e.mismatch.networks.map(n => `${n.name} ${stateLabel(n.actual).toLowerCase()}`).join(', ')}
                 {e.mismatch.expected ? `, expected ${stateLabel(e.mismatch.expected).toLowerCase()}` : ''} ·{' '}
@@ -64,10 +66,10 @@ function Entry(p: {entry: TimelineEntry}) {
               {e.mismatch.resolvedAt
                 ? `lasted ${duration(e.mismatch.openedAt, e.mismatch.resolvedAt)}`
                 : `ongoing for ${duration(e.mismatch.openedAt, null)}`}
-            </span>
-          </span>
-          <span class="value">{clock(e.at)}</span>
-        </div>
+            </>
+          }
+          value={clock(e.at)}
+        />
       );
   }
 }
@@ -77,23 +79,16 @@ export function Timeline(p: {entries: TimelineEntry[]; empty?: string}) {
     <Show
       when={p.entries.length}
       fallback={
-        <section class="section">
-          <div class="group">
-            <div class="cell">
-              <span class="detail">{p.empty ?? 'Nothing recorded yet.'}</span>
-            </div>
-          </div>
-        </section>
+        <ListSection>
+          <Cell detail={p.empty ?? 'Nothing recorded yet.'} />
+        </ListSection>
       }
     >
       <For each={groupByDay(p.entries)}>
         {day => (
-          <section class="section">
-            <div class="tl-day">{day.label}</div>
-            <div class="group">
-              <For each={day.entries}>{e => <Entry entry={e} />}</For>
-            </div>
-          </section>
+          <ListSection title={day.label}>
+            <For each={day.entries}>{e => <Entry entry={e} />}</For>
+          </ListSection>
         )}
       </For>
     </Show>

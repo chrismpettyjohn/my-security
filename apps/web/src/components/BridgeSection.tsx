@@ -1,10 +1,9 @@
 import {api} from '../lib/api';
 import {ago} from '../lib/format';
-import {createAction} from '../lib/action';
+import {Glyph, TILE} from './icons';
 import {createSignal, Show} from 'solid-js';
-import {Glyph, IconTile, TILE} from '../lib/icons';
-import {CopyCell, Section, Sheet} from '../lib/ui';
 import type {CreatedBridge, Status} from '@security/shared';
+import {Button, Cell, CopyCell, createAction, IconTile, ListSection, Row, Sheet, StatusDot} from 'my-design-kit';
 
 export function BridgeSection(p: {bridge: Status['bridge']; onChange: () => void}) {
   const [created, setCreated] = createSignal<CreatedBridge | null>(null);
@@ -22,12 +21,12 @@ export function BridgeSection(p: {bridge: Status['bridge']; onChange: () => void
 
   return (
     <>
-      <Section
+      <ListSection
         title={
-          <span class="st">
+          <Row gap={8}>
             <IconTile color={TILE.bridge}>{Glyph.plug()}</IconTile>
             Bridge
-          </span>
+          </Row>
         }
         foot={
           <Show
@@ -39,33 +38,33 @@ export function BridgeSection(p: {bridge: Status['bridge']; onChange: () => void
               </>
             }
           >
-            <span class="error">{error()}</span>
+            <span class="dk-error">{error()}</span>
           </Show>
         }
       >
         <Show when={p.bridge}>
           {b => (
-            <div class="cell">
-              <span class="tile-wrap">
-                <IconTile color={TILE.bridge}>{Glyph.plug()}</IconTile>
-                <span class={`dot mini ${b().online ? '' : 'idle'}`} />
-              </span>
-              <span class="grow">
-                <span class="title">{b().hostname ?? 'New bridge'}</span>
-                <span class="detail">
-                  {b().lastSeenAt ? `${b().online ? 'Online' : 'Offline'} · checked in ${ago(b().lastSeenAt)}` : 'Waiting for first check-in'}
-                </span>
-              </span>
-              <button type="button" class="btn gray" disabled={busy()} onClick={remove}>
-                Remove
-              </button>
-            </div>
+            <Cell
+              lead={
+                <>
+                  <IconTile color={TILE.bridge}>{Glyph.plug()}</IconTile>
+                  <StatusDot corner tone={b().online ? 'ok' : 'idle'} />
+                </>
+              }
+              title={b().hostname ?? 'New bridge'}
+              detail={b().lastSeenAt ? `${b().online ? 'Online' : 'Offline'} · checked in ${ago(b().lastSeenAt)}` : 'Waiting for first check-in'}
+              trailing={
+                <Button variant="gray" size="sm" disabled={busy()} onClick={remove}>
+                  Remove
+                </Button>
+              }
+            />
           )}
         </Show>
-        <button type="button" class="cell action" disabled={busy()} onClick={install}>
+        <Cell action disabled={busy()} onClick={install}>
           {p.bridge ? 'Reinstall Bridge…' : 'Install Bridge…'}
-        </button>
-      </Section>
+        </Cell>
+      </ListSection>
 
       <Show when={created()}>
         {c => (
@@ -77,10 +76,10 @@ export function BridgeSection(p: {bridge: Status['bridge']; onChange: () => void
               p.onChange();
             }}
           >
-            <Section foot="Needs Docker. Run one of these on a computer at home that stays on. The command holds a secret token and is only shown once.">
+            <ListSection foot="Needs Docker. Run one of these on a computer at home that stays on. The command holds a secret token and is only shown once.">
               <CopyCell label="macOS / Linux" value={c().install.unix} />
               <CopyCell label="Windows (PowerShell)" value={c().install.windows} />
-            </Section>
+            </ListSection>
           </Sheet>
         )}
       </Show>

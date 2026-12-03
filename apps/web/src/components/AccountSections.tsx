@@ -1,183 +1,146 @@
 import {ago} from '../lib/format';
+import {Glyph, TILE} from './icons';
 import {LINK_LABEL} from '../lib/labels';
 import {api, runCommand} from '../lib/api';
-import {createAction} from '../lib/action';
-import {Glyph, IconTile, TILE} from '../lib/icons';
 import type {AccountStatus} from '@security/shared';
 import {createSignal, Show, type JSX} from 'solid-js';
-import {FormSheet, Section, formValue} from '../lib/ui';
+import {ConnectSheet, type Vendor} from './ConnectSheet';
+import {Badge, Cell, createAction, FormSheet, formValue, IconTile, ListSection, type Tone} from 'my-design-kit';
 
-function StatusCell(p: {account: AccountStatus; tile: JSX.Element; name: string}) {
+interface Provider extends Vendor {
+  tile: () => JSX.Element;
+  about: string;
+}
+
+const SIMPLISAFE: Provider = {
+  name: 'SimpliSafe',
+  path: '/simplisafe',
+  codeHint: 'Enter the code SimpliSafe just texted you.',
+  tile: () => <IconTile color={TILE.simplisafe}>{Glyph.shield()}</IconTile>,
+  about: 'SimpliSafe has no public API. This uses the same sign-in as the SimpliSafe app, so it can stop working if SimpliSafe changes it.',
+};
+
+const BLINK: Provider = {
+  name: 'Blink',
+  path: '/blink',
+  codeHint: 'Enter the code Blink just sent you by text or email.',
+  tile: () => <IconTile color={TILE.blink}>{Glyph.camera()}</IconTile>,
+  about: 'Blink has no public API. This uses the same sign-in as the Blink app, so it can stop working if Blink changes it.',
+};
+
+const SIMPLISAFE_SCHEME = 'com.simplisafe.mobile://';
+
+function StatusCell(p: {account: AccountStatus; name: string; tile: JSX.Element}) {
   const detail = () => {
     const a = p.account;
     if (a.status === 'error') return a.lastError ?? 'Error';
-    if (a.status === 'ok') return [a.email, `checked ${ago(a.lastPollAt)}`].filter(Boolean).join(' · ');
+    if (a.status === 'ok') return `Checked ${ago(a.lastPollAt)}`;
     return LINK_LABEL[a.status];
   };
+  const tone = () =>
+    (({ok: 'ok', error: 'bad', unlinked: 'neutral', awaiting_code: 'warn'}) as const satisfies Record<string, Tone>)[p.account.status];
   return (
-    <div class="cell">
-      {p.tile}
-      <span class="grow">
-        <span class="title">{p.name}</span>
-        <span class={`detail ${p.account.status === 'error' ? 'tl-error' : ''}`}>{detail()}</span>
-      </span>
-      <span
-        class={`badge ${p.account.status === 'ok' ? 'ok' : p.account.status === 'error' ? 'bad' : p.account.status === 'unlinked' ? 'idle' : 'warn'}`}
-      >
-        {p.account.status === 'ok' ? 'Connected' : p.account.status === 'unlinked' ? 'Off' : p.account.status === 'error' ? 'Error' : 'Setup'}
-      </span>
-    </div>
+    <Cell
+      lead={p.tile}
+      title={p.name}
+      detail={<span class={p.account.status === 'error' ? 'tl-error' : undefined}>{detail()}</span>}
+      trailing={<Badge tone={tone()}>{{ok: 'Connected', error: 'Error', unlinked: 'Off', awaiting_code: 'Setup'}[p.account.status]}</Badge>}
+    />
   );
 }
 
-export function SimplisafeSection(p: {account: AccountStatus; bridgeOnline: boolean; onChange: () => void}) {
-  const [url, setUrl] = createSignal<string | null>(null);
-  const {busy, error, run} = createAction();
+function SimplisafeBrowserSignIn(p: {url: string; onClose: () => void}) {
+  return (
+    <FormSheet
+      open
+      title="Sign in with your browser"
+      onClose={p.onClose}
+      onSubmit={async e => {
+        await runCommand('/simplisafe/code', {code: formValue(e, 'code')});
+        p.onClose();
+      }}
+      foot={
+        <>
+          Use Chrome on a computer. <b>1.</b>{' '}
+          <a href="https://auth.simplisafe.com/v2/logout" target="_blank" rel="noopener">
+            Sign out of SimpliSafe’s login page
+          </a>{' '}
+          first, since a leftover session makes it fail. <b>2.</b> Open View → Developer → JavaScript Console, then{' '}
+          <a href={p.url} target="_blank" rel="noopener">
+            open the SimpliSafe login
+          </a>{' '}
+          in that tab and sign in. <b>3.</b> The page then seems to do nothing, but the console shows “Failed to launch '
+          <span class="dk-mono">{SIMPLISAFE_SCHEME}…?code=…</span>'”. Copy that address, paste it above and tap Done within a few minutes.
+        </>
+      }
+    >
+      <Cell>
+        <input name="code" placeholder={`${SIMPLISAFE_SCHEME}…?code=…`} autocomplete="off" required />
+      </Cell>
+    </FormSheet>
+  );
+}
 
-  const start = () => run(async () => setUrl((await api<{url: string}>('/simplisafe/start', {method: 'POST'})).url));
+function AccountSection(p: {provider: Provider; account: AccountStatus; bridgeOnline: boolean; onChange: () => void; browser?: boolean}) {
+  const [connecting, setConnecting] = createSignal(false);
+  const [browserUrl, setBrowserUrl] = createSignal<string | null>(null);
+  const {busy, error, run} = createAction();
+  const name = () => p.provider.name;
+
   const disconnect = () =>
-    confirm('Disconnect SimpliSafe? History is kept.') &&
+    confirm(`Disconnect ${name()}? History is kept.`) &&
     run(async () => {
-      await api('/simplisafe', {method: 'DELETE'});
+      await api(p.provider.path, {method: 'DELETE'});
       p.onChange();
     });
+  const startBrowser = () => run(async () => setBrowserUrl((await api<{url: string}>(`${p.provider.path}/start`, {method: 'POST'})).url));
 
   return (
     <>
-      <Section
-        title="SimpliSafe"
+      <ListSection
+        title={name()}
         foot={
-          <Show
-            when={error()}
-            fallback="SimpliSafe has no public API. This uses the same sign-in the SimpliSafe app uses, so it could stop working if SimpliSafe changes it."
-          >
-            <span class="error">{error()}</span>
+          <Show when={error()} fallback={p.provider.about}>
+            <span class="dk-error">{error()}</span>
           </Show>
         }
       >
-        <StatusCell account={p.account} name="SimpliSafe" tile={<IconTile color={TILE.simplisafe}>{Glyph.shield()}</IconTile>} />
-        <Show when={p.account.status === 'unlinked' || p.account.status === 'error' || p.account.status === 'awaiting_code'}>
-          <button type="button" class="cell action" disabled={busy() || !p.bridgeOnline} onClick={start}>
-            {p.bridgeOnline ? (p.account.status === 'unlinked' ? 'Connect SimpliSafe…' : 'Reconnect SimpliSafe…') : 'Install the bridge first'}
-          </button>
-        </Show>
+        <StatusCell account={p.account} name={name()} tile={p.provider.tile()} />
+        <Cell action disabled={busy() || !p.bridgeOnline} onClick={() => setConnecting(true)}>
+          {!p.bridgeOnline ? 'Install the bridge first' : p.account.status === 'ok' ? `Reconnect ${name()}…` : `Connect ${name()}…`}
+        </Cell>
         <Show when={p.account.status !== 'unlinked'}>
-          <button type="button" class="cell action danger" disabled={busy()} onClick={disconnect}>
-            Disconnect SimpliSafe
-          </button>
+          <Cell danger disabled={busy()} onClick={disconnect}>
+            Disconnect {name()}
+          </Cell>
         </Show>
-      </Section>
-
-      <Show when={url()}>
+      </ListSection>
+      <ConnectSheet
+        open={connecting()}
+        vendor={p.provider}
+        fallback={p.browser ? {label: 'Sign in with your browser instead', run: startBrowser} : undefined}
+        onClose={() => {
+          setConnecting(false);
+          p.onChange();
+        }}
+      />
+      <Show when={browserUrl()}>
         {u => (
-          <FormSheet
-            open
-            title="Connect SimpliSafe"
+          <SimplisafeBrowserSignIn
+            url={u()}
             onClose={() => {
-              setUrl(null);
+              setBrowserUrl(null);
               p.onChange();
             }}
-            onSubmit={async e => {
-              await runCommand('/simplisafe/code', {code: formValue(e, 'code')});
-              setUrl(null);
-              p.onChange();
-            }}
-            foot={
-              <>
-                <b>1.</b>{' '}
-                <a href={u()} target="_blank" rel="noopener">
-                  Open the SimpliSafe login
-                </a>{' '}
-                and sign in. <b>2.</b> SimpliSafe then tries to open its app, which fails in a browser. Copy the address it tried to open (it starts
-                with <span class="mono">com.simplisafe.mobile://</span>; in Chrome it is shown on the error page or in DevTools → Network). <b>3.</b>{' '}
-                Paste it above and tap Done. The bridge finishes signing in from your home connection.
-              </>
-            }
-          >
-            <label class="cell">
-              <input name="code" placeholder="com.simplisafe.mobile://…?code=…" autocomplete="off" required />
-            </label>
-          </FormSheet>
+          />
         )}
       </Show>
     </>
   );
 }
 
-export function BlinkSection(p: {account: AccountStatus; bridgeOnline: boolean; onChange: () => void}) {
-  const [sheet, setSheet] = createSignal<'link' | 'pin' | null>(null);
-  const {busy, error, run} = createAction();
+type SectionProps = {account: AccountStatus; bridgeOnline: boolean; onChange: () => void};
 
-  const disconnect = () =>
-    confirm('Disconnect Blink? History is kept.') &&
-    run(async () => {
-      await api('/blink', {method: 'DELETE'});
-      p.onChange();
-    });
+export const SimplisafeSection = (p: SectionProps) => <AccountSection provider={SIMPLISAFE} browser {...p} />;
 
-  return (
-    <>
-      <Section
-        title="Blink"
-        foot={
-          <Show when={error()} fallback="Your Blink password is stored encrypted and only sent to your bridge.">
-            <span class="error">{error()}</span>
-          </Show>
-        }
-      >
-        <StatusCell account={p.account} name="Blink" tile={<IconTile color={TILE.blink}>{Glyph.camera()}</IconTile>} />
-        <Show when={p.account.status === 'pin_required'}>
-          <button type="button" class="cell action" disabled={busy()} onClick={() => setSheet('pin')}>
-            Enter Verification PIN…
-          </button>
-        </Show>
-        <button type="button" class="cell action" disabled={busy() || !p.bridgeOnline} onClick={() => setSheet('link')}>
-          {!p.bridgeOnline ? 'Install the bridge first' : p.account.status === 'unlinked' ? 'Connect Blink…' : 'Change Blink Sign-In…'}
-        </button>
-        <Show when={p.account.status !== 'unlinked'}>
-          <button type="button" class="cell action danger" disabled={busy()} onClick={disconnect}>
-            Disconnect Blink
-          </button>
-        </Show>
-      </Section>
-
-      <FormSheet
-        open={sheet() === 'link'}
-        title="Connect Blink"
-        onClose={() => setSheet(null)}
-        onSubmit={async e => {
-          await api('/blink', {body: {email: formValue(e, 'email'), password: formValue(e, 'password')}});
-          setSheet(null);
-          p.onChange();
-        }}
-        foot="The bridge signs in from home. If Blink emails or texts you a PIN, enter it here once the status says so."
-      >
-        <label class="cell">
-          <span class="label">Email</span>
-          <input name="email" type="email" autocomplete="username" required />
-        </label>
-        <label class="cell">
-          <span class="label">Password</span>
-          <input name="password" type="password" autocomplete="current-password" required />
-        </label>
-      </FormSheet>
-
-      <FormSheet
-        open={sheet() === 'pin'}
-        title="Blink Verification"
-        onClose={() => setSheet(null)}
-        onSubmit={async e => {
-          await runCommand('/blink/pin', {pin: formValue(e, 'pin')});
-          setSheet(null);
-          p.onChange();
-        }}
-        foot="Enter the PIN Blink just sent you. The bridge checks it with Blink, which can take a few seconds."
-      >
-        <label class="cell">
-          <span class="label">PIN</span>
-          <input name="pin" inputmode="numeric" autocomplete="one-time-code" pattern="\d{4,8}" required />
-        </label>
-      </FormSheet>
-    </>
-  );
-}
+export const BlinkSection = (p: SectionProps) => <AccountSection provider={BLINK} {...p} />;
