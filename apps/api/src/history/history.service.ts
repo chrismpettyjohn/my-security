@@ -1,6 +1,6 @@
 import {DB, type Db} from '../db/db.module';
-import {toMismatch} from '../drift/mismatch';
 import {Inject, Injectable} from '@nestjs/common';
+import {toMismatch} from '../drift/mismatch.mapper';
 import {and, desc, eq, lt, type SQL} from 'drizzle-orm';
 import {mismatches, stateEvents, syncActions, systems} from '../db/schema';
 import type {HistoryPage, HistoryQuery, TimelineEntry} from '@security/shared';
