@@ -100,15 +100,4 @@ export interface BridgeSyncResult {
   commands: ({id: string} & CommandPayload)[];
 }
 
-export interface Bridge {
-  id: string;
-  hostname: string | null;
-  version: number | null;
-  createdAt: string;
-  lastSeenAt: string | null;
-}
-
-export interface CreatedBridge {
-  bridge: Bridge;
-  install: {unix: string; windows: string};
-}
+export type {Bridge, CreatedBridge} from 'my-api-kit/contracts';

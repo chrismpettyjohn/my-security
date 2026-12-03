@@ -1,6 +1,6 @@
 import {API_URL} from '../config';
 import {storage} from 'my-design-kit';
-import type {CommandResultCode, User} from '@security/shared';
+import type {CommandResultCode, Me} from '@security/shared';
 import {createResource, createRoot, createSignal} from 'solid-js';
 
 const TOKEN_KEY = 'security.token';
@@ -43,7 +43,7 @@ export async function api<T = unknown>(path: string, init: {method?: string; bod
   return data as T;
 }
 
-export const [me] = createRoot(() => createResource(token, () => api<User>('/auth/me')));
+export const [me] = createRoot(() => createResource(token, () => api<Me>('/auth/me')));
 
 const COMMAND_POLL_MS = 1500;
 const COMMAND_TIMEOUT_MS = 3 * 60_000;
