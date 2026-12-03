@@ -25,6 +25,8 @@ export const DISCORD_CLIENT_ID = required('DISCORD_CLIENT_ID');
 export const DISCORD_CLIENT_SECRET = required('DISCORD_CLIENT_SECRET');
 export const DISCORD_BOT_SECRET = process.env.DISCORD_BOT_SECRET || undefined;
 
+export const BRIDGE_OFFLINE_CHECKS_DISABLED = !IS_PRODUCTION && process.env.DISABLE_BRIDGE_OFFLINE_CHECKS === 'true';
+
 if (POSTGRES_ENCRYPTION_KEY.length < 15) throw new Error('POSTGRES_ENCRYPTION_KEY must be at least 15 characters');
 if (IS_PRODUCTION && [JWT_SECRET, POSTGRES_ENCRYPTION_KEY].some(v => v.startsWith('change-me'))) {
   throw new Error('JWT_SECRET and POSTGRES_ENCRYPTION_KEY must be changed from the .env.example placeholders in production');

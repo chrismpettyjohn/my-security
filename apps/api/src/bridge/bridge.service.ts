@@ -2,7 +2,7 @@ import {eq} from 'drizzle-orm';
 import {bridges} from '../db/schema';
 import {createHash} from 'node:crypto';
 import {DB, type Db} from '../db/db.module';
-import {API_URL, BRIDGE_PATH} from '../config';
+import {API_URL, BRIDGE_OFFLINE_CHECKS_DISABLED, BRIDGE_PATH} from '../config';
 import {randomToken} from '../common/crypto.util';
 import type {Bridge, CreatedBridge} from '@security/shared';
 import {Inject, Injectable, NotFoundException} from '@nestjs/common';
@@ -31,7 +31,8 @@ export const toBridge = (b: BridgeRow): Bridge => ({
   lastSeenAt: b.lastSeenAt?.toISOString() ?? null,
 });
 
-export const isOnline = (b: Pick<BridgeRow, 'lastSeenAt'>, now = Date.now()) => !!b.lastSeenAt && now - b.lastSeenAt.getTime() < BRIDGE_ONLINE_MS;
+export const isOnline = (b: Pick<BridgeRow, 'lastSeenAt'>, now = Date.now()) =>
+  BRIDGE_OFFLINE_CHECKS_DISABLED || (!!b.lastSeenAt && now - b.lastSeenAt.getTime() < BRIDGE_ONLINE_MS);
 
 @Injectable()
 export class BridgeService {
