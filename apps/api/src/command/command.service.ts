@@ -1,12 +1,16 @@
-import {commands} from '../db/schema';
 import {DB, type Db} from '../db/db.module';
-import {Inject, Injectable} from '@nestjs/common';
-import {and, asc, eq, inArray, lt} from 'drizzle-orm';
-import {decryptSecret, encryptSecret} from '../common/crypto';
-import type {BridgeSyncInput, BridgeSyncResult, CommandPayload, PendingCommand} from '@security/shared';
+import {commands, systems} from '../db/schema';
+import {and, asc, desc, eq, inArray, lt, ne} from 'drizzle-orm';
+import {decryptSecret, encryptSecret} from '../common/crypto.util';
+import {BadRequestException, Inject, Injectable, NotFoundException} from '@nestjs/common';
+import type {BridgeSyncInput, BridgeSyncResult, CommandKind, CommandPayload, PendingCommand, SimplisafeControlInput} from '@security/shared';
+
+const SECRET_KINDS: CommandKind[] = ['blink_login', 'blink_2fa', 'simplisafe_login', 'simplisafe_2fa', 'simplisafe_code'];
 
 const SENT_TIMEOUT_MS = 2 * 60_000;
 const PENDING_TIMEOUT_MS = 10 * 60_000;
+
+type SystemRow = typeof systems.$inferSelect;
 
 export const commandTarget = (externalId: string, state: string) => `${externalId}:${state}`;
 
@@ -14,12 +18,42 @@ export const commandTarget = (externalId: string, state: string) => `${externalI
 export class CommandService {
   constructor(@Inject(DB) private db: Db) {}
 
-  async create(userId: string, payload: CommandPayload, target: string | null = null): Promise<string> {
+  async create(userId: string, payload: CommandPayload, on?: {system: SystemRow; state: string}): Promise<string> {
     const [row] = await this.db
       .insert(commands)
-      .values({userId, kind: payload.kind, target, payloadEnc: await encryptSecret(JSON.stringify(payload))})
+      .values({
+        userId,
+        kind: payload.kind,
+        systemId: on?.system.id ?? null,
+        target: on ? commandTarget(on.system.externalId, on.state) : null,
+        payloadEnc: await encryptSecret(JSON.stringify(payload)),
+      })
       .returning({id: commands.id});
     return row!.id;
+  }
+
+  async setSimplisafeState(userId: string, state: SimplisafeControlInput['state']): Promise<string> {
+    const [watched] = await this.db
+      .select()
+      .from(systems)
+      .where(and(eq(systems.userId, userId), eq(systems.kind, 'simplisafe')))
+      .orderBy(desc(systems.synced), asc(systems.createdAt))
+      .limit(1);
+    if (!watched) throw new BadRequestException('No SimpliSafe system has been seen yet');
+    return this.create(userId, {kind: 'simplisafe_set_state', systemId: watched.externalId, state}, {system: watched, state});
+  }
+
+  async setBlinkArmed(userId: string, systemId: string, armed: boolean): Promise<string> {
+    const [network] = await this.db
+      .select()
+      .from(systems)
+      .where(and(eq(systems.id, systemId), eq(systems.userId, userId), eq(systems.kind, 'blink_network')));
+    if (!network) throw new NotFoundException('Blink network not found');
+    return this.create(
+      userId,
+      {kind: 'blink_set_armed', networkId: network.externalId, armed},
+      {system: network, state: armed ? 'armed' : 'disarmed'},
+    );
   }
 
   async pending(userId: string): Promise<PendingCommand[]> {
@@ -28,12 +62,12 @@ export class CommandService {
       .from(commands)
       .where(and(eq(commands.userId, userId), inArray(commands.status, ['pending', 'sent'])))
       .orderBy(asc(commands.createdAt));
-    return rows.map(c => ({id: c.id, kind: c.kind, target: c.target, createdAt: c.createdAt.toISOString()}));
+    return rows.map(c => ({id: c.id, kind: c.kind, systemId: c.systemId, target: c.target, createdAt: c.createdAt.toISOString()}));
   }
 
   async get(userId: string, id: string) {
     const [c] = await this.db
-      .select({id: commands.id, kind: commands.kind, status: commands.status, error: commands.error})
+      .select({id: commands.id, kind: commands.kind, status: commands.status, error: commands.error, result: commands.result})
       .from(commands)
       .where(and(eq(commands.id, id), eq(commands.userId, userId)));
     return c;
@@ -53,9 +87,17 @@ export class CommandService {
     for (const r of results) {
       await this.db
         .update(commands)
-        .set({status: r.ok ? 'done' : 'failed', error: r.error ?? null, completedAt: new Date()})
+        .set({status: r.ok ? 'done' : 'failed', error: r.error ?? null, result: r.result ?? null, completedAt: new Date()})
         .where(and(eq(commands.id, r.id), eq(commands.userId, userId), inArray(commands.status, ['sent', 'pending'])));
     }
+    await this.scrubSecrets();
+  }
+
+  private async scrubSecrets() {
+    await this.db
+      .update(commands)
+      .set({payloadEnc: ''})
+      .where(and(inArray(commands.kind, SECRET_KINDS), inArray(commands.status, ['done', 'failed']), ne(commands.payloadEnc, '')));
   }
 
   async expire(now = new Date()) {
@@ -67,5 +109,6 @@ export class CommandService {
       .update(commands)
       .set({status: 'failed', error: 'The bridge is offline', completedAt: now})
       .where(and(eq(commands.status, 'pending'), lt(commands.createdAt, new Date(now.getTime() - PENDING_TIMEOUT_MS))));
+    await this.scrubSecrets();
   }
 }
