@@ -1,7 +1,7 @@
 import {API_URL} from '../config';
-import {storage} from './storage';
-import type {User} from '@security/shared';
-import {createResource, createSignal} from 'solid-js';
+import {storage} from 'my-design-kit';
+import type {CommandResultCode, User} from '@security/shared';
+import {createResource, createRoot, createSignal} from 'solid-js';
 
 const TOKEN_KEY = 'security.token';
 
@@ -43,18 +43,18 @@ export async function api<T = unknown>(path: string, init: {method?: string; bod
   return data as T;
 }
 
-export const [me] = createResource(token, () => api<User>('/auth/me'));
+export const [me] = createRoot(() => createResource(token, () => api<User>('/auth/me')));
 
 const COMMAND_POLL_MS = 1500;
 const COMMAND_TIMEOUT_MS = 3 * 60_000;
 
-export async function runCommand(path: string, body: unknown = {}): Promise<void> {
+export async function runCommand(path: string, body: unknown = {}): Promise<CommandResultCode | null> {
   const {commandId} = await api<{commandId: string}>(path, {body});
   const deadline = Date.now() + COMMAND_TIMEOUT_MS;
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, COMMAND_POLL_MS));
-    const c = await api<{status: string; error: string | null}>(`/commands/${commandId}`);
-    if (c.status === 'done') return;
+    const c = await api<{status: string; error: string | null; result: CommandResultCode | null}>(`/commands/${commandId}`);
+    if (c.status === 'done') return c.result;
     if (c.status === 'failed') throw new Error(c.error ?? 'The bridge could not complete that');
   }
   throw new Error('The bridge has not picked this up yet. It will still run when the bridge checks in.');

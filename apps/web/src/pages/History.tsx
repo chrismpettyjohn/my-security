@@ -1,13 +1,13 @@
 import {api} from '../lib/api';
-import {createAction} from '../lib/action';
-import {PageHead, Segmented} from '../lib/ui';
 import {Timeline} from '../components/Timeline';
 import {createEffect, createSignal, on, Show} from 'solid-js';
 import type {HistoryPage, TimelineEntry} from '@security/shared';
+import {Button, createAction, PageHead, Segmented} from 'my-design-kit';
 
 const FILTERS = ['all', 'state', 'action', 'mismatch'] as const;
 type Filter = (typeof FILTERS)[number];
 const FILTER_LABEL: Record<Filter, string> = {all: 'Everything', state: 'State changes', action: 'Sync actions', mismatch: 'Mismatches'};
+const FILTER_OPTIONS = FILTERS.map(f => ({value: f, label: FILTER_LABEL[f]}));
 const PAGE = 50;
 
 export default function History() {
@@ -31,17 +31,15 @@ export default function History() {
   return (
     <div>
       <PageHead title="History" sub="Every SimpliSafe and Blink change the bridge has seen, what sync did about it, and when the two disagreed." />
-      <div class="filter-bar">
-        <Segmented value={filter()} options={FILTERS} label={f => FILTER_LABEL[f]} onChange={setFilter} />
-      </div>
+      <Segmented class="filter-bar" label="Show" value={filter()} options={FILTER_OPTIONS} onChange={f => f !== filter() && setFilter(f)} />
       <Show when={error()}>
-        <p class="error">{error()}</p>
+        <p class="dk-error">{error()}</p>
       </Show>
       <Timeline entries={entries()} empty={busy() ? 'Loading…' : 'Nothing recorded yet.'} />
       <Show when={next()}>
-        <button type="button" class="btn gray more-btn" disabled={busy()} onClick={() => void load(false)}>
+        <Button variant="gray" class="more-btn" disabled={busy()} onClick={() => void load(false)}>
           {busy() ? 'Loading…' : 'Load more'}
-        </button>
+        </Button>
       </Show>
     </div>
   );

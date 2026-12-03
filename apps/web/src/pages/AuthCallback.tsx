@@ -1,7 +1,8 @@
 import {onMount} from 'solid-js';
-import {storage} from '../lib/storage';
-import {OAUTH_STATE_KEY} from './Login';
+import {storage} from 'my-design-kit';
 import {api, setToken} from '../lib/api';
+import {OAUTH_STATE_KEY} from '../lib/signin';
+import {refetchUnread} from '../lib/notifications';
 import type {AuthResponse} from '@security/shared';
 import {useNavigate, useSearchParams} from '@solidjs/router';
 
@@ -18,6 +19,7 @@ export default function AuthCallback() {
     try {
       const r = await api<AuthResponse>('/auth/discord', {body: {code: params.code}});
       setToken(r.token);
+      void refetchUnread();
       nav('/', {replace: true});
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Discord sign-in failed.');
@@ -25,9 +27,9 @@ export default function AuthCallback() {
   });
 
   return (
-    <div class="auth">
-      <div class="auth-card">
-        <p class="lede">Signing you in…</p>
+    <div class="dk-auth">
+      <div class="dk-auth-card">
+        <p>Signing you in…</p>
       </div>
     </div>
   );

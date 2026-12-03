@@ -1,3 +1,4 @@
+import type {Tone} from 'my-design-kit';
 import type {EventSource, LinkStatus, MismatchCause, SystemState} from '@security/shared';
 
 const STATE_LABEL: Record<SystemState, string> = {
@@ -10,8 +11,7 @@ const STATE_LABEL: Record<SystemState, string> = {
   disarmed: 'Disarmed',
 };
 
-export const stateTone = (s: SystemState | null) =>
-  s === 'alarm' ? 'bad' : s === 'armed' || s === 'home' || s === 'away' ? 'ok' : s === 'unknown' || s === null ? 'idle' : 'off';
+export const stateTone = (s: SystemState | null): Tone => (s === 'alarm' ? 'bad' : s === 'armed' || s === 'home' || s === 'away' ? 'ok' : 'neutral');
 
 export const stateLabel = (s: SystemState | null) => (s ? STATE_LABEL[s] : 'Not seen yet');
 
@@ -32,9 +32,7 @@ export const SOURCE_LABEL: Record<EventSource, string> = {
 
 export const LINK_LABEL: Record<LinkStatus, string> = {
   unlinked: 'Not connected',
-  linking: 'Waiting for the bridge to sign in…',
-  awaiting_code: 'Waiting for the login code',
-  pin_required: 'Enter the PIN Blink sent you',
+  awaiting_code: 'Finishing sign-in',
   ok: 'Connected',
   error: 'Error',
 };
