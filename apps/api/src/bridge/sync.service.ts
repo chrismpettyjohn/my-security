@@ -1,9 +1,9 @@
 import {DB, type Db} from '../db/db.module';
+import {NotificationService} from 'my-api-kit';
 import {Inject, Injectable} from '@nestjs/common';
 import {and, desc, eq, gte, ne} from 'drizzle-orm';
 import {DriftService} from '../drift/drift.service';
 import {decryptSecret, encryptSecret} from '../common/crypto.util';
-import {NotificationService} from '../notification/notification.service';
 import {CommandService, commandTarget} from '../command/command.service';
 import {accountErrorAlert, alarmAlert} from '../notification/notification.messages';
 import {blinkAccounts, commands, simplisafeAccounts, stateEvents, syncActions, systems, users} from '../db/schema';
