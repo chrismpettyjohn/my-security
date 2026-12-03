@@ -15,9 +15,9 @@ web (Solid) ──▶ api (NestJS + Postgres) ◀── bridge (Docker, at home)
 
 SimpliSafe and Blink only accept requests from home internet connections, not from servers. So every request to them is made by a small **bridge** running in Docker on a computer at home.
 
-- You enter your Blink sign-in and connect SimpliSafe in the web app. The API stores the credentials encrypted and hands them only to your bridge, which keeps them in memory.
+- The bridge signs in to Blink and SimpliSafe from your home connection. The API stores only the resulting tokens, encrypted, and hands them only to your bridge, which keeps them in memory. Passwords are never stored.
 - The bridge polls both systems every few seconds (10 by default), applies the sync rule itself, and reports states, actions and refreshed tokens back to the API.
-- The API keeps the history, detects mismatches, and queues commands from the web (manual control, the Blink 2FA PIN, the SimpliSafe login code) for the bridge to run.
+- The API keeps the history, detects mismatches, and queues commands from the web (manual control and the sign-in steps) for the bridge to run.
 - Because the sync rule runs on the bridge, Blink still follows SimpliSafe if the API is down. The bridge holds on to its arm/disarm results and reports them once the API is back. Only the latest state of each system is reported, so changes in between are not recorded.
 
 | Path              | What                                                                     |
@@ -44,11 +44,16 @@ Then sign in, go to **Settings → Bridge → Install Bridge…**, and run the c
 ## Connecting your accounts
 
 1. **Install the bridge** from Settings and wait for it to show as online.
-2. **Blink:** enter your email and password. If Blink sends you a PIN, enter it when Settings asks.
-3. **SimpliSafe:** open the login link Settings gives you and sign in. SimpliSafe then tries to open its app, which fails in a browser. Copy the address it tried to open (starts with `com.simplisafe.mobile://`) and paste it back into Settings.
+2. **Blink:** enter your email and password. The bridge signs in from your home connection, the same way the Blink app does. If Blink texts or emails you a code, enter it when Settings asks. Your password is used for that one sign-in and then wiped. Only the resulting tokens are stored.
+3. **SimpliSafe:** the same as Blink: enter your email and password, then the code SimpliSafe texts you. The bridge steps through SimpliSafe's login pages itself, which avoids the browser problems that break SimpliSafe's login page for many people. If SimpliSafe shows a captcha or a step the bridge doesn't know, choose **Sign in with your browser instead**. That way needs Chrome's JavaScript Console to copy the `com.simplisafe.mobile://…?code=` address; Settings walks you through it.
 4. **Sync:** choose which Blink networks follow SimpliSafe. All are selected when first found.
 
-SimpliSafe has no public API. This uses the same sign-in the SimpliSafe app uses ([simplipy](https://github.com/bachya/simplisafe-python), as used by Home Assistant), so it can break if SimpliSafe changes it.
+Neither vendor has a public API. These use the same sign-ins as the vendors' apps, so they can break if SimpliSafe or Blink change them:
+
+- SimpliSafe follows [simplipy](https://github.com/bachya/simplisafe-python) 2026.09.0, as used by Home Assistant.
+- Blink follows [blinkpy](https://github.com/fronzbot/blinkpy)'s OAuth v2 flow.
+
+Both sign-ins run on the bridge: Blink's login page only works inside the Blink app, and SimpliSafe's has been failing in browsers since mid-2026 ([home-assistant/core#178577](https://github.com/home-assistant/core/issues/178577)).
 
 ## Bridge
 
@@ -64,15 +69,8 @@ Each account runs one bridge. Installing a new one disconnects the old one. If t
 ## Development
 
 ```sh
-bun test            # bridge + API tests; the API tests need the database from `bun run db:up`
 bun run typecheck
 bun run lint        # eslint + knip
-```
-
-The API tests use a separate `security_test` database. Create it once:
-
-```sh
-docker compose --env-file apps/api/.env exec db psql -U security -d security -c 'create database security_test'
 ```
 
 Migrations run automatically when the API starts. `bun run db:create <name>` adds a new one, and `bun run db:revert` undoes the last.
