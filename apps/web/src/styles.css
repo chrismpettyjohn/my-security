@@ -248,3 +248,28 @@
     transition: none !important;
   }
 }
+
+.arm-toggle {
+  display: flex;
+}
+.arm-toggle .dk-toggle[aria-checked='false'] {
+  background: var(--dk-red);
+}
+.arm-toggle.toggling .dk-toggle {
+  background: var(--dk-yellow);
+  pointer-events: none;
+}
+.dk-badge.toggling {
+  color: #a37a00;
+}
+.dk-badge.toggling {
+  background: color-mix(in srgb, var(--dk-yellow) 22%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  .dk-badge.toggling {
+    color: var(--dk-yellow);
+  }
+}
+.devices-head .dk-cell-title {
+  font-weight: 600;
+}
