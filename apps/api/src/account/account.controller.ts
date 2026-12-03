@@ -1,5 +1,5 @@
-import {UserId} from '../auth/auth.decorator';
-import {ZodBody} from '../common/zod.decorator';
+import {UserId} from 'my-api-kit';
+import {ZodBody} from 'my-api-kit';
 import {AccountService} from './account.service';
 import {Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post} from '@nestjs/common';
 import {LoginInput, TwoFactorInput, CallbackCodeInput, SettingsInput, SystemPatchInput} from '@security/shared';

@@ -1,11 +1,9 @@
 import {assessDrift} from './assess.util';
 import {DB, type Db} from '../db/db.module';
-import {errorMessage} from '@security/shared';
-import {isOnline} from '../bridge/bridge.service';
 import {and, eq, gte, isNull, ne} from 'drizzle-orm';
 import type {SimplisafeState} from '@security/shared';
 import {CommandService} from '../command/command.service';
-import {NotificationService} from '../notification/notification.service';
+import {BridgeService, errorMessage, NotificationService} from 'my-api-kit';
 import {bridgeOfflineAlert, driftAlert} from '../notification/notification.messages';
 import {bridges, mismatches, syncActions, systems, users, type MismatchDetail} from '../db/schema';
 import {Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown} from '@nestjs/common';
@@ -23,6 +21,7 @@ export class DriftService implements OnApplicationBootstrap, OnApplicationShutdo
     @Inject(DB) private db: Db,
     private commands: CommandService,
     private notifications: NotificationService,
+    private bridgeService: BridgeService,
   ) {}
 
   onApplicationBootstrap() {
@@ -50,7 +49,7 @@ export class DriftService implements OnApplicationBootstrap, OnApplicationShutdo
   async evaluate(userId: string, now = new Date()) {
     const [bridge] = await this.db.select().from(bridges).where(eq(bridges.userId, userId));
     if (!bridge) return;
-    const offline = !isOnline(bridge, now.getTime());
+    const offline = !this.bridgeService.isOnline(bridge, now.getTime());
     await this.trackOutage(userId, offline, bridge.lastSeenAt, bridge.createdAt, now);
     if (offline) return;
 

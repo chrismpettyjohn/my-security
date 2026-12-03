@@ -3,11 +3,11 @@ import {systems} from '../db/schema';
 import {DB, type Db} from '../db/db.module';
 import type {Status} from '@security/shared';
 import {Inject, Injectable} from '@nestjs/common';
+import {BridgeService, toBridge} from 'my-api-kit';
 import {DriftService} from '../drift/drift.service';
 import {toMismatch} from '../drift/mismatch.mapper';
 import {AccountService} from '../account/account.service';
 import {CommandService} from '../command/command.service';
-import {BridgeService, isOnline, toBridge} from '../bridge/bridge.service';
 
 @Injectable()
 export class StatusService {
@@ -31,7 +31,7 @@ export class StatusService {
     ]);
     const linked = {simplisafe: simplisafe.status !== 'unlinked', blink_network: blink.status !== 'unlinked'};
     return {
-      bridge: bridge ? {...toBridge(bridge), online: isOnline(bridge)} : null,
+      bridge: bridge ? {...toBridge(bridge), online: this.bridges.isOnline(bridge)} : null,
       simplisafe,
       blink,
       settings,

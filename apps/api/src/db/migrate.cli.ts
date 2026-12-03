@@ -1,4 +1,4 @@
-import {runMigrations} from './migrate';
+import {migrator} from './migrate';
 
-await runMigrations();
+for (const name of await migrator.up()) console.log(`migrated ${name}`);
 console.log('Migrations applied');

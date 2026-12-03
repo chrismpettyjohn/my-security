@@ -1,5 +1,5 @@
-import {UserId} from '../auth/auth.decorator';
-import {ZodBody} from '../common/zod.decorator';
+import {UserId} from 'my-api-kit';
+import {ZodBody} from 'my-api-kit';
 import {CommandService} from './command.service';
 import {BlinkControlInput, SimplisafeControlInput} from '@security/shared';
 import {Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post} from '@nestjs/common';

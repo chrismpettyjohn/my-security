@@ -1,5 +1,5 @@
+import {UserId} from 'my-api-kit';
 import type {Status} from '@security/shared';
-import {UserId} from '../auth/auth.decorator';
 import {Controller, Get} from '@nestjs/common';
 import {StatusService} from './status.service';
 

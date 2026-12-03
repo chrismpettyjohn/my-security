@@ -1,13 +1,36 @@
 import {Module} from '@nestjs/common';
-import {DbModule} from './db/db.module';
-import {AuthModule} from './auth/auth.module';
+import * as schema from './db/schema';
+import {migrator} from './db/migrate';
 import {DriftModule} from './drift/drift.module';
 import {BridgeModule} from './bridge/bridge.module';
 import {StatusModule} from './status/status.module';
 import {AccountModule} from './account/account.module';
 import {CommandModule} from './command/command.module';
 import {HistoryModule} from './history/history.module';
-import {NotificationModule} from './notification/notification.module';
+import {agentSource, agentVersion} from '@security/bridge';
+import {WELCOME} from './notification/notification.messages';
+import {BRIDGE_OFFLINE_CHECKS_DISABLED, env, kitOptions} from './config';
+import {ApiKitModule, AuthModule, BridgeModule as KitBridgeModule, DatabaseModule, NotificationModule} from 'my-api-kit';
 
-@Module({imports: [DbModule, AuthModule, CommandModule, DriftModule, BridgeModule, AccountModule, StatusModule, HistoryModule, NotificationModule]})
+@Module({
+  imports: [
+    ApiKitModule.forRoot(kitOptions),
+    DatabaseModule.forRoot({url: env.databaseUrl, schema, migrator}),
+    NotificationModule.forRoot(),
+    AuthModule.forRoot({welcome: WELCOME}),
+    KitBridgeModule.forRoot({
+      mode: 'single',
+      agent: {contentType: 'text/javascript', source: agentSource, version: agentVersion},
+      agentFile: 'agent.js',
+      install: {url: 'https://raw.githubusercontent.com/chrismpettyjohn/my-security/main/packages/bridge/install', localPath: env.bridgePath},
+      alwaysOnline: BRIDGE_OFFLINE_CHECKS_DISABLED,
+    }),
+    CommandModule,
+    DriftModule,
+    BridgeModule,
+    AccountModule,
+    StatusModule,
+    HistoryModule,
+  ],
+})
 export class AppModule {}
