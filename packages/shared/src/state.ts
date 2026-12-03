@@ -32,8 +32,8 @@ export function parseSimplisafeState(raw: unknown): SimplisafeState {
   if (typeof raw !== 'string') return 'unknown';
   const key = raw
     .trim()
+    .replace(/(.)([A-Z][a-z]+)/g, '$1_$2')
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/[\s-]+/g, '_')
     .toUpperCase();
   return SIMPLISAFE_STATES[key] ?? 'unknown';
 }

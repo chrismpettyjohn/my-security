@@ -20,6 +20,7 @@ export interface Mismatch {
 export interface PendingCommand {
   id: string;
   kind: CommandKind;
+  systemId: string | null;
   target: string | null;
   createdAt: string;
 }

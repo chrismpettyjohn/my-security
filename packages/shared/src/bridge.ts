@@ -4,9 +4,6 @@ import {SimplisafeState} from './state';
 const Iso = z.string().datetime({offset: true});
 const Id = z.string().min(1).max(64);
 
-export const BlinkStatus = z.enum(['ok', 'pin_required', 'error']);
-export type BlinkStatus = z.infer<typeof BlinkStatus>;
-
 export const SimplisafeTokens = z.object({
   accessToken: z.string().min(1).max(8192),
   refreshToken: z.string().min(1).max(8192),
@@ -15,13 +12,14 @@ export const SimplisafeTokens = z.object({
 });
 export type SimplisafeTokens = z.infer<typeof SimplisafeTokens>;
 
-export const BlinkSession = z.object({
-  token: z.string().min(1).max(4096),
-  tier: z.string().min(1).max(32),
+export const BlinkTokens = z.object({
+  accessToken: z.string().min(1).max(8192),
+  refreshToken: z.string().min(1).max(8192),
+  accessExpiresAt: Iso,
   accountId: z.string().min(1).max(64),
-  clientId: z.string().min(1).max(64),
+  tier: z.string().min(1).max(32),
 });
-export type BlinkSession = z.infer<typeof BlinkSession>;
+export type BlinkTokens = z.infer<typeof BlinkTokens>;
 
 export const BridgeAction = z.object({
   at: Iso,
@@ -34,6 +32,9 @@ export const BridgeAction = z.object({
   commandId: z.string().uuid().optional(),
 });
 export type BridgeAction = z.infer<typeof BridgeAction>;
+
+export const CommandResultCode = z.enum(['two_factor_required']);
+export type CommandResultCode = z.infer<typeof CommandResultCode>;
 
 export const BridgeSyncInput = z.object({
   hostname: z.string().max(120).optional(),
@@ -49,19 +50,24 @@ export const BridgeSyncInput = z.object({
     .optional(),
   blink: z
     .object({
-      status: BlinkStatus,
+      ok: z.boolean(),
       error: z.string().max(1000).optional(),
       networks: z.array(z.object({id: Id, name: z.string().max(200), armed: z.boolean()})).max(32),
-      session: BlinkSession.optional(),
+      tokens: BlinkTokens.optional(),
     })
     .optional(),
   actions: z.array(BridgeAction).max(200),
-  commandResults: z.array(z.object({id: z.string().uuid(), ok: z.boolean(), error: z.string().max(1000).optional()})).max(100),
+  commandResults: z
+    .array(z.object({id: z.string().uuid(), ok: z.boolean(), error: z.string().max(1000).optional(), result: CommandResultCode.optional()}))
+    .max(100),
 });
 export type BridgeSyncInput = z.infer<typeof BridgeSyncInput>;
 
 export type CommandPayload =
-  | {kind: 'blink_pin'; pin: string}
+  | {kind: 'blink_login'; email: string; password: string}
+  | {kind: 'blink_2fa'; code: string}
+  | {kind: 'simplisafe_login'; email: string; password: string}
+  | {kind: 'simplisafe_2fa'; code: string}
   | {kind: 'simplisafe_code'; code: string; verifier: string}
   | {kind: 'simplisafe_set_state'; systemId: string; state: 'off' | 'home' | 'away'}
   | {kind: 'blink_set_armed'; networkId: string; armed: boolean};
@@ -77,10 +83,8 @@ export interface SimplisafeCredentials {
 
 export interface BlinkCredentials {
   version: number;
-  email: string;
-  password: string;
-  uniqueId: string;
-  session: BlinkSession | null;
+  hardwareId: string;
+  tokens: BlinkTokens | null;
 }
 
 export interface BridgeConfig {
