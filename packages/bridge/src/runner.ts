@@ -1,10 +1,18 @@
-import {BlinkClient} from './blink';
 import {blinkTarget} from './sync-rule';
-import {errorMessage, HttpError, request} from './http';
-import {SimplisafeClient, type SimplisafeSystem} from './simplisafe';
-import type {BridgeAction, BridgeConfig, BridgeSyncInput, BridgeSyncResult, SimplisafeState} from '@security/shared';
+import {HttpError, request} from './http';
+import {BlinkClient} from './blink.client';
+import {SimplisafeClient, type SimplisafeSystem} from './simplisafe.client';
+import {
+  errorMessage,
+  type BridgeAction,
+  type BridgeConfig,
+  type BridgeSyncInput,
+  type BridgeSyncResult,
+  type CommandResultCode,
+  type SimplisafeState,
+} from '@security/shared';
 
-export const BRIDGE_VERSION = 1;
+export const BRIDGE_VERSION = 3;
 const DEFAULT_POLL_MS = 10_000;
 const FOLLOW_UP_MS = 1_500;
 
@@ -16,6 +24,7 @@ export interface RunnerOptions {
   token: string;
   hostname: string;
   log?: Log;
+  onBridgeVersion?: (version: string | null) => void;
 }
 
 export class BridgeRunner {
@@ -47,8 +56,8 @@ export class BridgeRunner {
     this.commands = [];
     for (const command of queue) {
       try {
-        await this.execute(command);
-        this.commandResults.push({id: command.id, ok: true});
+        const result = await this.execute(command);
+        this.commandResults.push({id: command.id, ok: true, ...(result ? {result} : {})});
       } catch (e) {
         this.log(`Command ${command.kind} failed: ${errorMessage(e)}`);
         this.commandResults.push({id: command.id, ok: false, error: errorMessage(e)});
@@ -56,12 +65,39 @@ export class BridgeRunner {
     }
   }
 
-  private async execute(command: Command) {
+  private async execute(command: Command): Promise<CommandResultCode | void> {
     switch (command.kind) {
-      case 'blink_pin':
-        if (!this.blink) throw new Error('Blink is not linked');
-        await this.blink.client.verifyPin(command.pin);
-        this.log('Blink verification PIN accepted');
+      case 'blink_login': {
+        if (!this.blink) throw new Error('Blink linking was not started');
+        const result = await this.blink.client.login(command.email, command.password);
+        if (result === 'two_factor_required') {
+          this.log('Blink sent a verification code');
+          return 'two_factor_required';
+        }
+        this.log('Blink linked');
+        return;
+      }
+      case 'blink_2fa':
+        if (!this.blink) throw new Error('Blink linking was not started');
+        await this.blink.client.verifyTwoFactor(command.code);
+        this.log('Blink linked');
+        return;
+      case 'simplisafe_login': {
+        if (!this.simplisafe) throw new Error('SimpliSafe linking was not started');
+        const result = await this.simplisafe.client.login(command.email, command.password);
+        if (result === 'two_factor_required') {
+          this.log('SimpliSafe sent a verification code');
+          return 'two_factor_required';
+        }
+        this.lastSimplisafe.clear();
+        this.log('SimpliSafe linked');
+        return;
+      }
+      case 'simplisafe_2fa':
+        if (!this.simplisafe) throw new Error('SimpliSafe linking was not started');
+        await this.simplisafe.client.verifyTwoFactor(command.code);
+        this.lastSimplisafe.clear();
+        this.log('SimpliSafe linked');
         return;
       case 'simplisafe_code': {
         if (!this.simplisafe) throw new Error('SimpliSafe linking was not started');
@@ -76,11 +112,13 @@ export class BridgeRunner {
         this.log(`SimpliSafe set to ${command.state}`);
         return;
       case 'blink_set_armed': {
-        if (!this.blink) throw new Error('Blink is not linked');
+        if (!this.blink?.client.linked) throw new Error('Blink is not linked');
         const action = await this.applyBlink(command.networkId, command.armed, {commandId: command.id});
         if (!action.ok) throw new Error(action.error);
         return;
       }
+      default:
+        throw new Error(`This bridge does not support "${(command as {kind: string}).kind}". Reinstall the bridge from Settings to update it.`);
     }
   }
 
@@ -128,13 +166,12 @@ export class BridgeRunner {
 
   private async pollBlink() {
     const blink = this.blink?.client;
-    if (!blink) return;
+    if (!blink?.linked) return;
     try {
       const networks = await blink.listNetworks();
-      this.report.blink = {status: 'ok', networks, session: blink.takeChangedSession()};
+      this.report.blink = {ok: true, networks, tokens: blink.takeRotatedTokens()};
     } catch (e) {
-      const status = blink.status === 'pin_required' ? 'pin_required' : 'error';
-      this.report.blink = {status, error: errorMessage(e), networks: [], session: blink.takeChangedSession()};
+      this.report.blink = {ok: false, error: errorMessage(e), networks: [], tokens: blink.takeRotatedTokens()};
     }
   }
 
@@ -143,7 +180,7 @@ export class BridgeRunner {
     for (const s of systems) {
       const previous = this.lastSimplisafe.get(s.id);
       this.lastSimplisafe.set(s.id, s.state);
-      if (s !== watched || !this.config.syncEnabled || !this.blink) continue;
+      if (s !== watched || !this.config.syncEnabled || !this.blink?.client.linked) continue;
       const target = blinkTarget(previous, s.state);
       if (!target) continue;
       this.log(
@@ -168,7 +205,7 @@ export class BridgeRunner {
         method: 'POST',
         headers: {authorization: `Bearer ${this.options.token}`, 'content-type': 'application/json'},
         body: JSON.stringify(body),
-      });
+      }, res => res.ok && this.options.onBridgeVersion?.(res.headers.get('x-bridge-version')));
     } catch (e) {
       if (e instanceof HttpError && e.status === 401) {
         if (!this.tokenRejected) this.log('Bridge token was rejected. It may have been removed in Settings. Reinstall with a new token.');

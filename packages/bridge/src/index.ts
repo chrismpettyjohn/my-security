@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+
 let cached: Promise<string> | undefined;
 
 async function build(): Promise<string> {
@@ -13,3 +15,9 @@ export function agentSource(): Promise<string> {
   });
   return cached;
 }
+
+export const agentVersion = async () =>
+  createHash('sha256')
+    .update(await agentSource())
+    .digest('hex')
+    .slice(0, 12);

@@ -40,6 +40,7 @@ docker run -d --name "$NAME" --restart unless-stopped \
   -e BRIDGE_TOKEN="$TOKEN" \
   -e BRIDGE_HOSTNAME="$(hostname)" \
   -e LOCALHOST_ALIAS="$ALIAS" \
+  -e BRIDGE_AUTO_UPDATE=1 \
   "$NAME" >/dev/null
 
 echo "Security bridge is running."

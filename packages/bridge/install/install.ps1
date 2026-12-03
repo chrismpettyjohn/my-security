@@ -31,6 +31,7 @@ docker run -d --name $Name --restart unless-stopped `
   -e "BRIDGE_TOKEN=$Token" `
   -e "BRIDGE_HOSTNAME=$env:COMPUTERNAME" `
   -e "LOCALHOST_ALIAS=$alias" `
+  -e "BRIDGE_AUTO_UPDATE=1" `
   $Name | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Error 'docker run failed'; return }
 
