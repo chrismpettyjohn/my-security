@@ -1,50 +1,52 @@
 import type {Response} from 'express';
-import {bearerToken} from '../auth/bearer';
-import {ZodPipe} from '../common/zod.pipe';
 import {SyncService} from './sync.service';
-import {agentSource} from '@security/bridge';
+import {agentSource, agentVersion} from '@security/bridge';
+import {ZodBody} from '../common/zod.decorator';
 import {BridgeSyncInput} from '@security/shared';
-import {Public, UserId} from '../auth/auth.guard';
-import {BridgeService, toBridge} from './bridge.service';
-import {Body, Controller, Delete, Get, Headers, HttpCode, Post, Res, UnauthorizedException} from '@nestjs/common';
+import {Public, UserId} from '../auth/auth.decorator';
+import {BridgeAuth, CurrentBridge} from './bridge.decorator';
+import {BridgeService, toBridge, type BridgeRow} from './bridge.service';
+import {Controller, Delete, Get, HttpCode, Post, Res} from '@nestjs/common';
 
-@Controller()
+@Controller('bridge')
 export class BridgeController {
   constructor(
-    private bridge: BridgeService,
+    private bridges: BridgeService,
     private syncer: SyncService,
   ) {}
 
-  @Get('bridge')
+  @Get()
   async get(@UserId() u: string) {
-    const b = await this.bridge.get(u);
+    const b = await this.bridges.get(u);
     return b ? toBridge(b) : null;
   }
 
-  @Post('bridge')
+  @Post()
   create(@UserId() u: string) {
-    return this.bridge.create(u);
+    return this.bridges.create(u);
   }
 
-  @Delete('bridge')
+  @Delete()
   async remove(@UserId() u: string) {
-    await this.bridge.remove(u);
+    await this.bridges.remove(u);
     return {ok: true};
   }
 
-  @Post('bridge/sync')
-  @Public()
+  @BridgeAuth()
+  @Post('sync')
   @HttpCode(200)
-  async sync(@Headers('authorization') authorization: string | undefined, @Body(new ZodPipe(BridgeSyncInput)) body: BridgeSyncInput) {
-    const token = bearerToken(authorization);
-    if (!token) throw new UnauthorizedException('Missing bridge token');
-    const b = await this.bridge.authenticate(token, body);
-    if (!b) throw new UnauthorizedException('Unknown bridge');
-    return this.syncer.process(b.userId, body);
+  async sync(
+    @CurrentBridge() bridge: BridgeRow,
+    @ZodBody(BridgeSyncInput) body: BridgeSyncInput,
+    @Res({passthrough: true}) res: Response,
+  ) {
+    await this.bridges.checkIn(bridge.id, body);
+    res.setHeader('x-bridge-version', await agentVersion());
+    return this.syncer.process(bridge.userId, body);
   }
 
-  @Get('bridge/agent.js')
   @Public()
+  @Get('agent.js')
   async agent(@Res() res: Response) {
     res
       .type('text/javascript')

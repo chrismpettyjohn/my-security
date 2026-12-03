@@ -2,15 +2,15 @@ import {eq} from 'drizzle-orm';
 import {bridges} from '../db/schema';
 import {createHash} from 'node:crypto';
 import {DB, type Db} from '../db/db.module';
-import {randomToken} from '../common/crypto';
 import {API_URL, BRIDGE_PATH} from '../config';
+import {randomToken} from '../common/crypto.util';
 import type {Bridge, CreatedBridge} from '@security/shared';
 import {Inject, Injectable, NotFoundException} from '@nestjs/common';
 
 export type BridgeRow = typeof bridges.$inferSelect;
 
 const INSTALL_URL = 'https://raw.githubusercontent.com/chrismpettyjohn/my-security/main/packages/bridge/install';
-export const BRIDGE_ONLINE_MS = 2 * 60_000;
+const BRIDGE_ONLINE_MS = 2 * 60_000;
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const apiBase = () => API_URL.replace(/\/$/, '');
@@ -60,12 +60,18 @@ export class BridgeService {
     if (!gone.length) throw new NotFoundException('No bridge installed');
   }
 
-  async authenticate(token: string, seen: {hostname?: string; version?: number}): Promise<BridgeRow | undefined> {
+  async byToken(token: string): Promise<BridgeRow | undefined> {
     const [b] = await this.db
+      .select()
+      .from(bridges)
+      .where(eq(bridges.tokenHash, hashToken(token)));
+    return b;
+  }
+
+  async checkIn(id: string, seen: {hostname?: string; version?: number}) {
+    await this.db
       .update(bridges)
       .set({lastSeenAt: new Date(), hostname: seen.hostname ?? null, version: seen.version ?? null})
-      .where(eq(bridges.tokenHash, hashToken(token)))
-      .returning();
-    return b;
+      .where(eq(bridges.id, id));
   }
 }

@@ -2,8 +2,10 @@ import {DB, type Db} from '../db/db.module';
 import {Inject, Injectable} from '@nestjs/common';
 import {and, desc, eq, gte, ne} from 'drizzle-orm';
 import {DriftService} from '../drift/drift.service';
-import {decryptSecret, encryptSecret} from '../common/crypto';
+import {decryptSecret, encryptSecret} from '../common/crypto.util';
+import {NotificationService} from '../notification/notification.service';
 import {CommandService, commandTarget} from '../command/command.service';
+import {accountErrorAlert, alarmAlert} from '../notification/notification.messages';
 import {blinkAccounts, commands, simplisafeAccounts, stateEvents, syncActions, systems, users} from '../db/schema';
 import type {
   BlinkCredentials,
@@ -27,6 +29,7 @@ export class SyncService {
     @Inject(DB) private db: Db,
     private commandService: CommandService,
     private drift: DriftService,
+    private notifications: NotificationService,
   ) {}
 
   async process(userId: string, input: BridgeSyncInput, now = new Date()): Promise<BridgeSyncResult> {
@@ -67,6 +70,7 @@ export class SyncService {
       })
       .where(eq(simplisafeAccounts.userId, userId));
 
+    if (!report.ok && account.status === 'ok') void this.notifications.notify(userId, accountErrorAlert('SimpliSafe', report.error));
     if (!report.ok) return;
     const rows = await this.upsertSystems(userId, 'simplisafe', report.systems, now);
     if (rows.length && !rows.some(r => r.synced)) {
@@ -74,6 +78,7 @@ export class SyncService {
     }
     for (const s of report.systems) {
       const row = rows.find(r => r.externalId === s.id)!;
+      if (s.state === 'alarm' && row.currentState !== 'alarm') void this.notifications.notify(userId, alarmAlert(row.name));
       await this.transition(userId, row, s.state, now, () => this.simplisafeSource(userId, row, s.state, now));
     }
   }
@@ -90,13 +95,23 @@ export class SyncService {
     await this.db
       .update(blinkAccounts)
       .set({
-        ...(report.session ? {sessionEnc: await encryptSecret(JSON.stringify(report.session))} : {}),
-        status: report.status === 'ok' ? 'ok' : report.status,
+        ...(report.tokens
+          ? {
+              accessTokenEnc: await encryptSecret(report.tokens.accessToken),
+              refreshTokenEnc: await encryptSecret(report.tokens.refreshToken),
+              accessExpiresAt: new Date(report.tokens.accessExpiresAt),
+              accountId: report.tokens.accountId,
+              tier: report.tokens.tier,
+            }
+          : {}),
+        status: report.ok ? 'ok' : 'error',
         lastError: report.error ?? null,
-        ...(report.status === 'ok' ? {lastPollAt: now} : {}),
+        ...(report.ok ? {lastPollAt: now} : {}),
         updatedAt: now,
       })
       .where(eq(blinkAccounts.userId, userId));
+
+    if (!report.ok && account.status === 'ok') void this.notifications.notify(userId, accountErrorAlert('Blink', report.error));
 
     const observed = report.networks.map(n => ({id: n.id, name: n.name, state: (n.armed ? 'armed' : 'disarmed') as SystemState}));
     const rows = await this.upsertSystems(userId, 'blink_network', observed, now, true);
@@ -136,17 +151,18 @@ export class SyncService {
 
   private async simplisafeSource(userId: string, row: SystemRow, state: SystemState, now: Date): Promise<EventSource> {
     const recent = await this.db
-      .select({id: commands.id, target: commands.target})
+      .select({id: commands.id})
       .from(commands)
       .where(
         and(
           eq(commands.userId, userId),
-          eq(commands.kind, 'simplisafe_set_state'),
+          eq(commands.systemId, row.id),
+          eq(commands.target, commandTarget(row.externalId, state)),
           eq(commands.status, 'done'),
           gte(commands.createdAt, new Date(now.getTime() - ATTRIBUTION_WINDOW_MS)),
         ),
       );
-    return recent.some(c => c.target === commandTarget(row.externalId, state)) ? 'manual' : 'external';
+    return recent.length ? 'manual' : 'external';
   }
 
   private async blinkSource(row: SystemRow, state: SystemState, now: Date): Promise<EventSource> {
@@ -255,15 +271,22 @@ export class SyncService {
       .select()
       .from(blinkAccounts)
       .where(and(eq(blinkAccounts.userId, userId), ne(blinkAccounts.status, 'unlinked')));
-    if (!blink?.email || !blink.passwordEnc) {
+    if (!blink) {
       if (versions.blink !== null) out.blink = null;
     } else if (versions.blink !== blink.credVersion) {
+      const linked = blink.accessTokenEnc && blink.refreshTokenEnc && blink.accessExpiresAt && blink.accountId && blink.tier;
       out.blink = {
         version: blink.credVersion,
-        email: blink.email,
-        password: await decryptSecret(blink.passwordEnc),
-        uniqueId: blink.uniqueId,
-        session: blink.sessionEnc ? JSON.parse(await decryptSecret(blink.sessionEnc)) : null,
+        hardwareId: blink.hardwareId,
+        tokens: linked
+          ? {
+              accessToken: await decryptSecret(blink.accessTokenEnc!),
+              refreshToken: await decryptSecret(blink.refreshTokenEnc!),
+              accessExpiresAt: blink.accessExpiresAt!.toISOString(),
+              accountId: blink.accountId!,
+              tier: blink.tier!,
+            }
+          : null,
       } satisfies BlinkCredentials;
     }
     return out;
