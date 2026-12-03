@@ -1,5 +1,5 @@
-import {boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid} from 'drizzle-orm/pg-core';
-import type {CommandKind, EventSource, LinkStatus, MismatchCause, SystemKind, SystemState} from '@security/shared';
+import {boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid} from 'drizzle-orm/pg-core';
+import type {CommandKind, CommandResultCode, EventSource, LinkStatus, MismatchCause, SystemKind, SystemState} from '@security/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const at = (name: string) => timestamp(name, {withTimezone: true});
@@ -15,13 +15,39 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   displayName: text('display_name').notNull(),
   avatar: text('avatar'),
-  discordAccessTokenEnc: text('discord_access_token_enc'),
-  discordRefreshTokenEnc: text('discord_refresh_token_enc'),
-  discordTokenExpiresAt: at('discord_token_expires_at'),
+  discordAppInstalled: boolean('discord_app_installed').notNull().default(false),
+  discordDmEnabled: boolean('discord_dm_enabled').notNull().default(true),
+  discordDmBlocked: boolean('discord_dm_blocked').notNull().default(false),
   syncEnabled: boolean('sync_enabled').notNull().default(true),
   pollSeconds: integer('poll_seconds').notNull().default(10),
   createdAt: at('created_at').notNull().defaultNow(),
 });
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: id(),
+    userId: userRef(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    url: text('url'),
+    readAt: at('read_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  t => [index('notifications_user_created_idx').on(t.userId, t.createdAt)],
+);
+
+export const notificationDeliveries = pgTable(
+  'notification_deliveries',
+  {
+    notificationId: uuid('notification_id')
+      .notNull()
+      .references(() => notifications.id, {onDelete: 'cascade'}),
+    provider: text('provider').notNull(),
+    ref: text('ref').notNull(),
+  },
+  t => [primaryKey({columns: [t.notificationId, t.provider]})],
+);
 
 export const bridges = pgTable(
   'bridges',
@@ -54,10 +80,12 @@ export const simplisafeAccounts = pgTable('simplisafe_accounts', {
 export const blinkAccounts = pgTable('blink_accounts', {
   userId: userRef().primaryKey(),
   status: text('status').$type<LinkStatus>().notNull().default('unlinked'),
-  email: text('email'),
-  passwordEnc: text('password_enc'),
-  uniqueId: text('unique_id').notNull(),
-  sessionEnc: text('session_enc'),
+  hardwareId: text('hardware_id').notNull(),
+  accessTokenEnc: text('access_token_enc'),
+  refreshTokenEnc: text('refresh_token_enc'),
+  accessExpiresAt: at('access_expires_at'),
+  accountId: text('account_id'),
+  tier: text('tier'),
   credVersion: integer('cred_version').notNull().default(1),
   lastPollAt: at('last_poll_at'),
   lastError: text('last_error'),
@@ -104,14 +132,16 @@ export const commands = pgTable(
     userId: userRef(),
     kind: text('kind').$type<CommandKind>().notNull(),
     target: text('target'),
+    systemId: uuid('system_id').references(() => systems.id, {onDelete: 'set null'}),
     payloadEnc: text('payload_enc').notNull(),
     status: text('status').$type<'pending' | 'sent' | 'done' | 'failed'>().notNull().default('pending'),
     error: text('error'),
+    result: text('result').$type<CommandResultCode>(),
     createdAt: at('created_at').notNull().defaultNow(),
     sentAt: at('sent_at'),
     completedAt: at('completed_at'),
   },
-  t => [index('commands_user_status_idx').on(t.userId, t.status)],
+  t => [index('commands_user_status_idx').on(t.userId, t.status), index('commands_system_idx').on(t.systemId)],
 );
 
 export const syncActions = pgTable(
