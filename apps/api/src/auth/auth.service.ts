@@ -3,10 +3,12 @@ import {users} from '../db/schema';
 import {JWT_SECRET} from '../config';
 import {SignJWT, jwtVerify} from 'jose';
 import {DB, type Db} from '../db/db.module';
-import {encryptSecret} from '../common/crypto';
-import type {AuthResponse, User} from '@security/shared';
-import {avatarUrl, exchangeCode, fetchMe} from './discord.client';
-import {BadGatewayException, ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException} from '@nestjs/common';
+import {avatarUrl} from '../discord/discord.api';
+import {WELCOME} from '../notification/notification.messages';
+import {NotificationService} from '../notification/notification.service';
+import {errorMessage, type AuthResponse, type User} from '@security/shared';
+import {DiscordOAuthService, type DiscordGrant} from '../discord/discord-oauth.service';
+import {BadGatewayException, ConflictException, ForbiddenException, Inject, Injectable, Logger, UnauthorizedException} from '@nestjs/common';
 
 const secret = new TextEncoder().encode(JWT_SECRET);
 const userCols = {
@@ -16,8 +18,13 @@ const userCols = {
   email: users.email,
   displayName: users.displayName,
   avatar: users.avatar,
+  discordAppInstalled: users.discordAppInstalled,
 };
-type UserRow = {id: string; discordId: string | null; username: string | null; email: string; displayName: string; avatar: string | null};
+type UserRow = Pick<typeof users.$inferSelect, keyof typeof userCols>;
+type Profile = Omit<UserRow, 'id'> & {discordId: string; email: string};
+
+const EMAIL_TAKEN = 'That email is already linked to a different Discord account.';
+const isUniqueViolation = (e: unknown) => (e as {code?: string})?.code === '23505';
 
 const toUser = (u: UserRow): User => ({
   id: u.id,
@@ -25,54 +32,38 @@ const toUser = (u: UserRow): User => ({
   email: u.email,
   displayName: u.displayName,
   avatarUrl: avatarUrl(u.discordId, u.avatar),
+  discordAppInstalled: u.discordAppInstalled,
 });
 
-const isUniqueViolation = (e: unknown) => (e as {code?: string})?.code === '23505';
+function toProfile({profile: d, appInstalled}: DiscordGrant): Profile {
+  if (!d.email || !d.verified) throw new ForbiddenException('Your Discord account needs a verified email address to sign in.');
+  return {
+    discordId: d.id,
+    username: d.username,
+    email: d.email.toLowerCase(),
+    displayName: d.global_name || d.username,
+    avatar: d.avatar,
+    discordAppInstalled: appInstalled,
+  };
+}
 
 @Injectable()
 export class AuthService {
-  constructor(@Inject(DB) private db: Db) {}
+  private readonly log = new Logger(AuthService.name);
+
+  constructor(
+    @Inject(DB) private db: Db,
+    private discord: DiscordOAuthService,
+    private notifications: NotificationService,
+  ) {}
 
   async discordLogin(code: string): Promise<AuthResponse> {
-    let tokens, d;
-    try {
-      tokens = await exchangeCode(code);
-      d = await fetchMe(tokens.access_token);
-    } catch {
-      throw new BadGatewayException('Discord sign-in failed. Please try again.');
-    }
-    if (!d.email || !d.verified) throw new ForbiddenException('Your Discord account needs a verified email address to sign in.');
-    const profile = {
-      discordId: d.id,
-      username: d.username,
-      email: d.email.toLowerCase(),
-      displayName: d.global_name || d.username,
-      avatar: d.avatar,
-      discordAccessTokenEnc: await encryptSecret(tokens.access_token),
-      discordRefreshTokenEnc: await encryptSecret(tokens.refresh_token),
-      discordTokenExpiresAt: new Date(Date.now() + tokens.expires_in * 1000),
-    };
-
-    try {
-      const user = await this.db.transaction(async tx => {
-        const [byDiscord] = await tx.select({id: users.id}).from(users).where(eq(users.discordId, d.id));
-        const [byEmail] = byDiscord
-          ? []
-          : await tx.select({id: users.id, discordId: users.discordId}).from(users).where(eq(users.email, profile.email));
-        if (byEmail?.discordId) throw new ConflictException('That email is already linked to a different Discord account.');
-        const existing = byDiscord ?? byEmail;
-        if (existing) {
-          const [u] = await tx.update(users).set(profile).where(eq(users.id, existing.id)).returning(userCols);
-          return u!;
-        }
-        const [u] = await tx.insert(users).values(profile).returning(userCols);
-        return u!;
-      });
-      return this.issue(user);
-    } catch (e) {
-      if (isUniqueViolation(e)) throw new ConflictException('That email is already linked to a different Discord account.');
-      throw e;
-    }
+    const profile = toProfile(await this.redeem(code));
+    const {user, newlyInstalled} = await this.upsert(profile).catch((e: unknown) => {
+      throw isUniqueViolation(e) ? new ConflictException(EMAIL_TAKEN) : e;
+    });
+    if (newlyInstalled) void this.notifications.notify(user.id, WELCOME);
+    return {token: await this.issue(user.id), user: toUser(user)};
   }
 
   async me(userId: string): Promise<User> {
@@ -86,8 +77,32 @@ export class AuthService {
     return payload.sub!;
   }
 
-  private async issue(u: UserRow): Promise<AuthResponse> {
-    const token = await new SignJWT({}).setProtectedHeader({alg: 'HS256'}).setSubject(u.id).setIssuedAt().setExpirationTime('30d').sign(secret);
-    return {token, user: toUser(u)};
+  private async redeem(code: string): Promise<DiscordGrant> {
+    try {
+      return await this.discord.redeem(code);
+    } catch (e) {
+      this.log.warn(`Discord sign-in failed: ${errorMessage(e)}`);
+      throw new BadGatewayException('Discord sign-in failed. Please try again.');
+    }
+  }
+
+  private upsert(profile: Profile) {
+    return this.db.transaction(async tx => {
+      const cols = {id: users.id, discordId: users.discordId, discordAppInstalled: users.discordAppInstalled};
+      const [byDiscord] = await tx.select(cols).from(users).where(eq(users.discordId, profile.discordId));
+      const [byEmail] = byDiscord ? [] : await tx.select(cols).from(users).where(eq(users.email, profile.email));
+      if (byEmail?.discordId) throw new ConflictException(EMAIL_TAKEN);
+      const existing = byDiscord ?? byEmail;
+      if (existing) {
+        const [user] = await tx.update(users).set(profile).where(eq(users.id, existing.id)).returning(userCols);
+        return {user: user!, newlyInstalled: profile.discordAppInstalled && !existing.discordAppInstalled};
+      }
+      const [user] = await tx.insert(users).values(profile).returning(userCols);
+      return {user: user!, newlyInstalled: profile.discordAppInstalled};
+    });
+  }
+
+  private issue(userId: string): Promise<string> {
+    return new SignJWT({}).setProtectedHeader({alg: 'HS256'}).setSubject(userId).setIssuedAt().setExpirationTime('30d').sign(secret);
   }
 }
