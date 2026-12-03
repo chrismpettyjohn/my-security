@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "my-api-kit": "^0.1.1",
     "zod": "^3.24.1"
   },
   "devDependencies": {

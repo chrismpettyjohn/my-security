@@ -25,7 +25,7 @@
         "@security/shared": "workspace:*",
         "drizzle-orm": "^0.38.3",
         "express": "^5",
-        "jose": "^5.9.6",
+        "my-api-kit": "file:../../../my-api-kit",
         "postgres": "^3.4.5",
         "reflect-metadata": "^0.2.2",
         "rxjs": "^7.8.1",
@@ -66,6 +66,7 @@
       "name": "@security/shared",
       "version": "0.0.0",
       "dependencies": {
+        "my-api-kit": "file:../../../my-api-kit",
         "zod": "^3.24.1",
       },
       "devDependencies": {
@@ -1170,6 +1171,8 @@
 
     "@pm2/js-api/debug": ["debug@4.3.7", "", { "dependencies": { "ms": "^2.1.3" }, "peerDependencies": { "supports-color": "*" }, "optionalPeers": ["supports-color"] }, "sha512-Er2nc/H7RrMXZBFCEim6TCmMk02Z8vLC2Rbi1KEBggpo0fS6l0S1nnapwmIi3yW/+GOJap1Krg4w0Hg80oCqgQ=="],
 
+    "@security/shared/my-api-kit": ["my-api-kit@file:../my-api-kit", { "dependencies": { "jose": "^5.9.6" }, "devDependencies": { "@nestjs/common": "^11.0.0", "@nestjs/core": "^11.0.0", "@nestjs/platform-express": "^11.0.0", "@types/bun": "^1.1.14", "@types/express": "^5.0.0", "drizzle-orm": "^0.38.3", "express": "^5", "postgres": "^3.4.5", "reflect-metadata": "^0.2.2", "rxjs": "^7.8.1", "typescript": "^5.7.3", "zod": "^3.24.1" }, "peerDependencies": { "@nestjs/common": "^11.0.0", "@nestjs/core": "^11.0.0", "@nestjs/platform-express": "^11.0.0", "drizzle-orm": "^0.38.3", "express": "^5", "postgres": "^3.4.5", "reflect-metadata": "^0.2.2", "rxjs": "^7.8.1", "zod": "^3.24.1" } }],
+
     "@tybys/wasm-util/tslib": ["tslib@2.9.1", "", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
     "@types/node/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
@@ -1185,6 +1188,8 @@
     "ansi-escapes/type-fest": ["type-fest@0.21.3", "", {}, "sha512-t0rzBq87m3fVcduHDUFhKmyyX+9eo6WQjZvf51Ea/M0Q7+T374Jp1aUiyUl0GKxp8M/OETVHSDvmkyPgvX+X2w=="],
 
     "anymatch/picomatch": ["picomatch@2.3.2", "", {}, "sha512-V7+vQEJ06Z+c5tSye8S+nHUfI51xoXIXjHQ99cQtKUkQqqO1kO/KCJUfZXuB47h/YBlDhah2H3hdUGXn8ie0oA=="],
+
+    "api/my-api-kit": ["my-api-kit@file:../my-api-kit", { "dependencies": { "jose": "^5.9.6" }, "devDependencies": { "@nestjs/common": "^11.0.0", "@nestjs/core": "^11.0.0", "@nestjs/platform-express": "^11.0.0", "@types/bun": "^1.1.14", "@types/express": "^5.0.0", "drizzle-orm": "^0.38.3", "express": "^5", "postgres": "^3.4.5", "reflect-metadata": "^0.2.2", "rxjs": "^7.8.1", "typescript": "^5.7.3", "zod": "^3.24.1" }, "peerDependencies": { "@nestjs/common": "^11.0.0", "@nestjs/core": "^11.0.0", "@nestjs/platform-express": "^11.0.0", "drizzle-orm": "^0.38.3", "express": "^5", "postgres": "^3.4.5", "reflect-metadata": "^0.2.2", "rxjs": "^7.8.1", "zod": "^3.24.1" } }],
 
     "ast-types/tslib": ["tslib@2.9.1", "", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
