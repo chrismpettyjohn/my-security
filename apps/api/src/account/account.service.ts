@@ -2,19 +2,19 @@ import {randomUUID} from 'node:crypto';
 import {DB, type Db} from '../db/db.module';
 import {and, eq, ne, sql} from 'drizzle-orm';
 import {CommandService} from '../command/command.service';
-import {authorizeUrl, codeVerifier} from './simplisafe-auth';
-import {encryptSecret, decryptSecret} from '../common/crypto';
+import {authorizeUrl, codeVerifier} from './simplisafe-oauth.util';
+import {encryptSecret, decryptSecret} from '../common/crypto.util';
 import {blinkAccounts, simplisafeAccounts, systems, users} from '../db/schema';
 import {BadRequestException, Inject, Injectable, NotFoundException} from '@nestjs/common';
-import type {AccountStatus, BlinkLinkInput, Settings, SettingsInput, SystemPatchInput} from '@security/shared';
+import type {AccountStatus, LoginInput, Settings, SettingsInput, SystemPatchInput} from '@security/shared';
 
 type SimplisafeRow = typeof simplisafeAccounts.$inferSelect;
 type BlinkRow = typeof blinkAccounts.$inferSelect;
 
-const UNLINKED: AccountStatus = {status: 'unlinked', email: null, lastPollAt: null, lastError: null};
+const UNLINKED: AccountStatus = {status: 'unlinked', lastPollAt: null, lastError: null};
 
-const view = (row: SimplisafeRow | BlinkRow | undefined, email: string | null): AccountStatus =>
-  row ? {status: row.status, email, lastPollAt: row.lastPollAt?.toISOString() ?? null, lastError: row.lastError} : UNLINKED;
+const view = (row: SimplisafeRow | BlinkRow | undefined): AccountStatus =>
+  row ? {status: row.status, lastPollAt: row.lastPollAt?.toISOString() ?? null, lastError: row.lastError} : UNLINKED;
 
 @Injectable()
 export class AccountService {
@@ -25,35 +25,34 @@ export class AccountService {
 
   async simplisafe(userId: string): Promise<AccountStatus> {
     const [row] = await this.db.select().from(simplisafeAccounts).where(eq(simplisafeAccounts.userId, userId));
-    return view(row, null);
+    return view(row);
   }
 
   async blink(userId: string): Promise<AccountStatus> {
     const [row] = await this.db.select().from(blinkAccounts).where(eq(blinkAccounts.userId, userId));
-    return view(row, row?.status === 'unlinked' ? null : (row?.email ?? null));
+    return view(row);
   }
 
-  async linkBlink(userId: string, input: BlinkLinkInput): Promise<AccountStatus> {
+  async loginBlink(userId: string, input: LoginInput) {
     const set = {
-      status: 'linking' as const,
-      email: input.email.trim(),
-      passwordEnc: await encryptSecret(input.password),
-      sessionEnc: null,
+      status: 'awaiting_code' as const,
+      accessTokenEnc: null,
+      refreshTokenEnc: null,
+      accessExpiresAt: null,
       lastError: null,
       updatedAt: new Date(),
     };
     await this.db
       .insert(blinkAccounts)
-      .values({userId, uniqueId: randomUUID(), ...set})
+      .values({userId, hardwareId: randomUUID().toUpperCase(), ...set})
       .onConflictDoUpdate({target: blinkAccounts.userId, set: {...set, credVersion: sql`${blinkAccounts.credVersion} + 1`}});
-    return this.blink(userId);
+    return {commandId: await this.commands.create(userId, {kind: 'blink_login', email: input.email, password: input.password})};
   }
 
-  async blinkPin(userId: string, pin: string) {
+  async blinkTwoFactor(userId: string, code: string) {
     const [row] = await this.db.select().from(blinkAccounts).where(eq(blinkAccounts.userId, userId));
-    if (!row || row.status === 'unlinked') throw new BadRequestException('Link Blink first');
-    if (row.status === 'ok') throw new BadRequestException('Blink is already verified');
-    return {commandId: await this.commands.create(userId, {kind: 'blink_pin', pin})};
+    if (row?.status !== 'awaiting_code') throw new BadRequestException('Sign in to Blink first');
+    return {commandId: await this.commands.create(userId, {kind: 'blink_2fa', code})};
   }
 
   async unlinkBlink(userId: string) {
@@ -61,8 +60,9 @@ export class AccountService {
       .update(blinkAccounts)
       .set({
         status: 'unlinked',
-        passwordEnc: null,
-        sessionEnc: null,
+        accessTokenEnc: null,
+        refreshTokenEnc: null,
+        accessExpiresAt: null,
         lastError: null,
         credVersion: sql`${blinkAccounts.credVersion} + 1`,
         updatedAt: new Date(),
@@ -70,11 +70,27 @@ export class AccountService {
       .where(eq(blinkAccounts.userId, userId));
   }
 
+  async loginSimplisafe(userId: string, input: LoginInput) {
+    await this.resetSimplisafe(userId, null);
+    return {commandId: await this.commands.create(userId, {kind: 'simplisafe_login', email: input.email, password: input.password})};
+  }
+
+  async simplisafeTwoFactor(userId: string, code: string) {
+    const [row] = await this.db.select().from(simplisafeAccounts).where(eq(simplisafeAccounts.userId, userId));
+    if (row?.status !== 'awaiting_code') throw new BadRequestException('Sign in to SimpliSafe first');
+    return {commandId: await this.commands.create(userId, {kind: 'simplisafe_2fa', code})};
+  }
+
   async startSimplisafe(userId: string): Promise<{url: string}> {
     const verifier = codeVerifier();
+    await this.resetSimplisafe(userId, await encryptSecret(verifier));
+    return {url: authorizeUrl(verifier)};
+  }
+
+  private async resetSimplisafe(userId: string, pkceVerifierEnc: string | null) {
     const set = {
       status: 'awaiting_code' as const,
-      pkceVerifierEnc: await encryptSecret(verifier),
+      pkceVerifierEnc,
       accessTokenEnc: null,
       refreshTokenEnc: null,
       accessExpiresAt: null,
@@ -86,7 +102,6 @@ export class AccountService {
       .insert(simplisafeAccounts)
       .values({userId, ...set})
       .onConflictDoUpdate({target: simplisafeAccounts.userId, set: {...set, credVersion: sql`${simplisafeAccounts.credVersion} + 1`}});
-    return {url: authorizeUrl(verifier)};
   }
 
   async simplisafeCode(userId: string, code: string) {

@@ -7,6 +7,7 @@ import {StatusModule} from './status/status.module';
 import {AccountModule} from './account/account.module';
 import {CommandModule} from './command/command.module';
 import {HistoryModule} from './history/history.module';
+import {NotificationModule} from './notification/notification.module';
 
-@Module({imports: [DbModule, AuthModule, CommandModule, DriftModule, BridgeModule, AccountModule, StatusModule, HistoryModule]})
+@Module({imports: [DbModule, AuthModule, CommandModule, DriftModule, BridgeModule, AccountModule, StatusModule, HistoryModule, NotificationModule]})
 export class AppModule {}

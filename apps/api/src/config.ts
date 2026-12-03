@@ -23,6 +23,7 @@ export const POSTGRES_ENCRYPTION_KEY = required('POSTGRES_ENCRYPTION_KEY');
 
 export const DISCORD_CLIENT_ID = required('DISCORD_CLIENT_ID');
 export const DISCORD_CLIENT_SECRET = required('DISCORD_CLIENT_SECRET');
+export const DISCORD_BOT_SECRET = process.env.DISCORD_BOT_SECRET || undefined;
 
 if (POSTGRES_ENCRYPTION_KEY.length < 15) throw new Error('POSTGRES_ENCRYPTION_KEY must be at least 15 characters');
 if (IS_PRODUCTION && [JWT_SECRET, POSTGRES_ENCRYPTION_KEY].some(v => v.startsWith('change-me'))) {
