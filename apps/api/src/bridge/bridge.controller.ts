@@ -17,6 +17,6 @@ export class BridgeController {
   async sync(@CurrentBridge() bridge: BridgeRecord, @ZodBody(BridgeSyncInput) body: BridgeSyncInput, @Res({passthrough: true}) res: Response) {
     await this.bridges.checkIn(bridge.id, body);
     await this.bridges.stampAgentVersion(res);
-    return this.syncer.process(bridge.userId, body);
+    return (await this.syncer.process(bridge.userId, body)).result;
   }
 }

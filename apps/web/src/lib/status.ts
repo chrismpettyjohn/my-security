@@ -1,16 +1,10 @@
 import {api} from './api';
+import {onRealtime} from './realtime';
+import {createResource} from 'solid-js';
 import type {Status} from '@security/shared';
-import {createResource, onCleanup, onMount} from 'solid-js';
-
-const REFRESH_MS = 5000;
 
 export function createStatus() {
   const [status, {refetch}] = createResource(() => api<Status>('/status'));
-  onMount(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void refetch();
-    }, REFRESH_MS);
-    onCleanup(() => clearInterval(timer));
-  });
+  onRealtime('status', () => void refetch());
   return [status, refetch] as const;
 }

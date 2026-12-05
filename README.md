@@ -10,15 +10,19 @@ Keeps your Blink cameras in step with your SimpliSafe alarm, records every chang
 ## How it fits together
 
 ```
-web (Solid) ──▶ api (NestJS + Postgres) ◀── bridge (Docker, at home) ──▶ SimpliSafe + Blink
+web (Solid) ◀─ws─▶ api (NestJS + Postgres) ◀─mqtt─▶ bridge (Docker, at home) ──▶ SimpliSafe + Blink
 ```
 
 SimpliSafe and Blink only accept requests from home internet connections, not from servers. So every request to them is made by a small **bridge** running in Docker on a computer at home.
 
 - The bridge signs in to Blink and SimpliSafe from your home connection. The API stores only the resulting tokens, encrypted, and hands them only to your bridge, which keeps them in memory. Passwords are never stored.
-- The bridge polls both systems every few seconds (10 by default), applies the sync rule itself, and reports states, actions and refreshed tokens back to the API.
-- The API keeps the history, detects mismatches, and queues commands from the web (manual control and the sign-in steps) for the bridge to run.
-- Because the sync rule runs on the bridge, Blink still follows SimpliSafe if the API is down. The bridge holds on to its arm/disarm results and reports them once the API is back. Only the latest state of each system is reported, so changes in between are not recorded.
+- The bridge keeps a live connection to the API: MQTT over a WebSocket at `/mqtt`, signed in with its bridge token. Commands from the web (manual control and the sign-in steps), settings and credential changes reach it the moment they're made, instead of at its next check-in.
+- The bridge still polls SimpliSafe and Blink every few seconds (10 by default), since neither tells it about changes (SimpliSafe's event socket wakes it early). It applies the sync rule itself and reports states, actions and refreshed tokens back over the same connection.
+- The API keeps the history and detects mismatches. Browsers get a WebSocket at `/ws` that only says *what* changed (status, a command finishing, notifications), and the page refetches it, so the dashboard updates as things happen without polling.
+- Because the sync rule runs on the bridge, Blink still follows SimpliSafe if the API is down. The bridge holds on to its arm/disarm results and reports them once it reconnects. Only the latest state of each system is reported, so changes in between are not recorded.
+- Bridges installed before the live connection still check in over HTTP (`/bridge/sync`) and update themselves to the new agent.
+
+Behind a reverse proxy, forward WebSocket upgrades on `/mqtt` and `/ws` to the API.
 
 | Path              | What                                                                     |
 | ----------------- | ------------------------------------------------------------------------ |

@@ -1,4 +1,5 @@
 import {API_URL} from '../config';
+import {nextRealtime} from './realtime';
 import {storage} from '@ex-operato/design-kit';
 import type {CommandResultCode, Me} from '@security/shared';
 import {createResource, createRoot, createSignal} from 'solid-js';
@@ -45,14 +46,14 @@ export async function api<T = unknown>(path: string, init: {method?: string; bod
 
 export const [me] = createRoot(() => createResource(token, () => api<Me>('/auth/me')));
 
-const COMMAND_POLL_MS = 1500;
+const COMMAND_CHECK_MS = 5_000;
 const COMMAND_TIMEOUT_MS = 3 * 60_000;
 
 export async function runCommand(path: string, body: unknown = {}): Promise<CommandResultCode | null> {
   const {commandId} = await api<{commandId: string}>(path, {body});
   const deadline = Date.now() + COMMAND_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    await new Promise(r => setTimeout(r, COMMAND_POLL_MS));
+    await nextRealtime('command', e => e.id === commandId, COMMAND_CHECK_MS);
     const c = await api<{status: string; error: string | null; result: CommandResultCode | null}>(`/commands/${commandId}`);
     if (c.status === 'done') return c.result;
     if (c.status === 'failed') throw new Error(c.error ?? 'The bridge could not complete that');

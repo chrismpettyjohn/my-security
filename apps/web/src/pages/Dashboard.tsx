@@ -8,7 +8,6 @@ import {createEffect, createSignal, For, onCleanup, Show} from 'solid-js';
 import {Alert, Badge, Cell, createAction, ListSection, PageHead, Toggle} from '@ex-operato/design-kit';
 
 const TOGGLE_TIMEOUT_MS = 60_000;
-const FAST_REFRESH_MS = 1_000;
 
 const isArmed = (sys: SystemView) => sys.state === 'home' || sys.state === 'away';
 
@@ -108,12 +107,8 @@ export default function Dashboard() {
   createEffect(() => settled() && setTarget(null));
   createEffect(() => {
     if (target() === null) return;
-    const timer = setInterval(() => void refetch(), FAST_REFRESH_MS);
     const giveUp = setTimeout(() => setTarget(null), TOGGLE_TIMEOUT_MS);
-    onCleanup(() => {
-      clearInterval(timer);
-      clearTimeout(giveUp);
-    });
+    onCleanup(() => clearTimeout(giveUp));
   });
 
   const syncLabel = (n: SystemView) =>

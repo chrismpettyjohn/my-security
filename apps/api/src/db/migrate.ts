@@ -1,6 +1,6 @@
 import {env} from '../config';
-import {Migrator} from '@ex-operato/api-kit';
 import {fileURLToPath} from 'node:url';
+import {Migrator} from '@ex-operato/api-kit';
 
 export type {Sql} from '@ex-operato/api-kit';
 

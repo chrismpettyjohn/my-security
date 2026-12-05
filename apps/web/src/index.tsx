@@ -6,11 +6,13 @@ import History from './pages/History';
 import Settings from './pages/Settings';
 import Dashboard from './pages/Dashboard';
 import {Layout} from './components/Layout';
+import {startRealtime} from './lib/realtime';
 import {watchUnread} from './lib/notifications';
 import AuthCallback from './pages/AuthCallback';
 import Notifications from './pages/Notifications';
 import {Navigate, Route, Router} from '@solidjs/router';
 
+startRealtime();
 watchUnread();
 
 render(

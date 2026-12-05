@@ -1,8 +1,8 @@
 import {api, token} from './api';
+import {onRealtime} from './realtime';
 import {createResource, createRoot} from 'solid-js';
 import type {NotificationInbox, UnreadCount} from '@security/shared';
 
-const POLL_MS = 60_000;
 const MAX_BADGE = 99;
 
 const [unread, {refetch: refetchUnread, mutate: setUnread}] = createRoot(() =>
@@ -23,9 +23,5 @@ export const markRead = (id: string) => api(`/notifications/${id}/read`, {method
 export const markAllRead = () => api('/notifications/read', {method: 'POST'});
 
 export function watchUnread() {
-  const refresh = () => {
-    if (token() && document.visibilityState === 'visible') void refetchUnread();
-  };
-  setInterval(refresh, POLL_MS);
-  document.addEventListener('visibilitychange', refresh);
+  onRealtime('notifications', () => token() && void refetchUnread());
 }
