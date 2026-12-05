@@ -15,13 +15,14 @@ import {
   type SimplisafeState,
 } from '@security/shared';
 
-export const BRIDGE_VERSION = 5;
+export const BRIDGE_VERSION = 6;
 const DEFAULT_POLL_MS = 10_000;
 const FAST_MS = 1_000;
 const SIMPLISAFE_FAST_MS = 8_000;
 const BLINK_FAST_MS = 20_000;
 
 type Command = NonNullable<BridgeSyncResult['commands']>[number];
+type SetStateCommand = Extract<Command, {kind: 'simplisafe_set_state'}>;
 type Link = Pick<Agent, 'publish' | 'on' | 'onReady' | 'wake' | 'log' | 'hostname'>;
 
 export class BridgeRunner {
@@ -33,6 +34,8 @@ export class BridgeRunner {
   private commandResults: BridgeSyncInput['commandResults'] = [];
   private report: Pick<BridgeSyncInput, 'simplisafe' | 'blink'> = {};
   private lastSimplisafe = new Map<string, SimplisafeState>();
+  private simplisafeSystems: SimplisafeSystem[] | null = null;
+  private simplisafeSetThisTick = false;
   private events: SimplisafeEvents | null = null;
   private simplisafeFastUntil = 0;
   private blinkFastUntil = 0;
@@ -51,7 +54,12 @@ export class BridgeRunner {
 
   async tick(): Promise<number> {
     for (const result of this.inbox.splice(0)) this.apply(result);
+    this.simplisafeSetThisTick = false;
     await this.runCommands();
+    if (this.commandResults.length || this.actions.length) {
+      this.report = this.simplisafeSetThisTick ? {simplisafe: this.knownSimplisafe()} : {};
+      await this.sync();
+    }
     await this.poll();
     await this.sync();
     const now = Date.now();
@@ -131,11 +139,7 @@ export class BridgeRunner {
         return;
       }
       case 'simplisafe_set_state':
-        if (!this.simplisafe?.client.linked) throw new Error('SimpliSafe is not linked');
-        await this.simplisafe.client.setState(command.systemId, command.state);
-        this.simplisafeFastUntil = Date.now() + SIMPLISAFE_FAST_MS;
-        this.log(`SimpliSafe set to ${command.state}`);
-        return;
+        return this.setSimplisafe(command);
       case 'blink_set_armed': {
         if (!this.blink?.client.linked) throw new Error('Blink is not linked');
         const action = await this.applyBlink(command.networkId, command.armed, {commandId: command.id});
@@ -145,6 +149,53 @@ export class BridgeRunner {
       default:
         throw new Error(`This bridge does not support "${(command as {kind: string}).kind}". Reinstall the bridge from Settings to update it.`);
     }
+  }
+
+  private watchedSystemId(): string | undefined {
+    const systems = this.simplisafeSystems ?? [];
+    return (systems.find(s => s.id === this.config.simplisafeSystemId) ?? systems[0])?.id;
+  }
+
+  private async setSimplisafe(command: SetStateCommand) {
+    const ss = this.simplisafe?.client;
+    if (!ss?.linked) throw new Error('SimpliSafe is not linked');
+    const previous = this.lastSimplisafe.get(command.systemId);
+    const follows = this.config.syncEnabled && !!this.blink?.client.linked && this.watchedSystemId() === command.systemId;
+    const target = follows ? blinkTarget(previous, command.state) : null;
+    const networks = target ? this.config.syncedNetworkIds : [];
+    if (target) {
+      this.log(
+        `SimpliSafe ${previous} → ${command.state}; ${target === 'armed' ? 'arming' : 'disarming'} ${networks.length} Blink network(s) alongside`,
+      );
+    }
+    const trigger = {systemId: command.systemId, state: command.state};
+    const [refused, actions] = await Promise.all([
+      ss.setState(command.systemId, command.state).then(
+        () => null,
+        (e: unknown) => (e instanceof Error ? e : new Error(errorMessage(e))),
+      ),
+      Promise.all(networks.map(id => this.applyBlink(id, target === 'armed', {trigger}))),
+    ]);
+    if (refused) {
+      const undo = actions.filter(a => a.ok);
+      for (const a of actions) delete a.trigger;
+      if (undo.length) {
+        this.log(`SimpliSafe refused (${refused.message}); undoing Blink`);
+        await Promise.all(undo.map(a => this.applyBlink(a.networkId, a.action !== 'arm', {})));
+      }
+      throw refused;
+    }
+    this.simplisafeFastUntil = Date.now() + SIMPLISAFE_FAST_MS;
+    this.log(`SimpliSafe set to ${command.state}`);
+    if (previous !== undefined) this.lastSimplisafe.set(command.systemId, command.state);
+    if (this.simplisafeSystems?.some(s => s.id === command.systemId)) {
+      this.simplisafeSystems = this.simplisafeSystems.map(s => (s.id === command.systemId ? {...s, state: command.state} : s));
+      this.simplisafeSetThisTick = true;
+    }
+  }
+
+  private knownSimplisafe(): NonNullable<BridgeSyncInput['simplisafe']> {
+    return {ok: true, systems: this.simplisafeSystems ?? [], tokens: this.simplisafe?.client.takeRotatedTokens()};
   }
 
   private async applyBlink(networkId: string, armed: boolean, extra: Pick<BridgeAction, 'trigger' | 'commandId'>): Promise<BridgeAction> {
@@ -173,8 +224,12 @@ export class BridgeRunner {
 
   private async poll() {
     this.report = {};
-    const systems = await this.pollSimplisafe();
-    if (systems) await this.applySyncRule(systems);
+    if (this.simplisafeSetThisTick) {
+      this.report.simplisafe = this.knownSimplisafe();
+    } else {
+      const systems = await this.pollSimplisafe();
+      if (systems) await this.applySyncRule(systems);
+    }
     await this.pollBlink();
   }
 
@@ -183,6 +238,7 @@ export class BridgeRunner {
     if (!ss?.linked) return null;
     try {
       const systems = await ss.listSystems();
+      this.simplisafeSystems = systems;
       this.report.simplisafe = {ok: true, systems, tokens: ss.takeRotatedTokens()};
       return systems;
     } catch (e) {
@@ -239,6 +295,7 @@ export class BridgeRunner {
     if (simplisafe === null) {
       if (this.simplisafe) this.log('SimpliSafe unlinked');
       this.simplisafe = null;
+      this.simplisafeSystems = null;
       this.lastSimplisafe.clear();
       this.events?.stop();
       this.events = null;
