@@ -3,11 +3,11 @@ import {systems} from '../db/schema';
 import {DB, type Db} from '../db/db.module';
 import type {Status} from '@security/shared';
 import {Inject, Injectable} from '@nestjs/common';
-import {BridgeService, toBridge} from 'my-api-kit';
 import {DriftService} from '../drift/drift.service';
 import {toMismatch} from '../drift/mismatch.mapper';
 import {AccountService} from '../account/account.service';
 import {CommandService} from '../command/command.service';
+import {BridgeService, toBridge} from '@ex-operato/api-kit';
 
 @Injectable()
 export class StatusService {

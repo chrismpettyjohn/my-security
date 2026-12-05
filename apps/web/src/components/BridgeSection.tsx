@@ -3,7 +3,7 @@ import {ago} from '../lib/format';
 import {Glyph, TILE} from './icons';
 import {createSignal, Show} from 'solid-js';
 import type {CreatedBridge, Status} from '@security/shared';
-import {Button, Cell, CopyCell, createAction, IconTile, ListSection, Row, Sheet, StatusDot} from 'my-design-kit';
+import {Button, Cell, CopyCell, createAction, IconTile, ListSection, Row, Sheet, StatusDot} from '@ex-operato/design-kit';
 
 export function BridgeSection(p: {bridge: Status['bridge']; onChange: () => void}) {
   const [created, setCreated] = createSignal<CreatedBridge | null>(null);

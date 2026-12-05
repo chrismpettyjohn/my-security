@@ -1,3 +1,4 @@
+import {LiveService} from './live.service';
 import {DB, type Db} from '../db/db.module';
 import {commands, systems} from '../db/schema';
 import {and, asc, desc, eq, inArray, lt, ne} from 'drizzle-orm';
@@ -16,7 +17,10 @@ export const commandTarget = (externalId: string, state: string) => `${externalI
 
 @Injectable()
 export class CommandService {
-  constructor(@Inject(DB) private db: Db) {}
+  constructor(
+    @Inject(DB) private db: Db,
+    private live: LiveService,
+  ) {}
 
   async create(userId: string, payload: CommandPayload, on?: {system: SystemRow; state: string}): Promise<string> {
     const [row] = await this.db
@@ -29,6 +33,7 @@ export class CommandService {
         payloadEnc: await encryptSecret(JSON.stringify(payload)),
       })
       .returning({id: commands.id});
+    this.live.bridgeChanged(userId);
     return row!.id;
   }
 
@@ -73,7 +78,7 @@ export class CommandService {
     return c;
   }
 
-  async deliver(userId: string): Promise<BridgeSyncResult['commands']> {
+  async deliver(userId: string): Promise<NonNullable<BridgeSyncResult['commands']>> {
     const rows = await this.db
       .update(commands)
       .set({status: 'sent', sentAt: new Date()})
@@ -83,14 +88,27 @@ export class CommandService {
     return Promise.all(rows.map(async c => ({id: c.id, ...(JSON.parse(await decryptSecret(c.payloadEnc)) as CommandPayload)})));
   }
 
-  async complete(userId: string, results: BridgeSyncInput['commandResults']) {
+  async requeue(userId: string, ids: string[]) {
+    if (!ids.length) return;
+    await this.db
+      .update(commands)
+      .set({status: 'pending', sentAt: null})
+      .where(and(eq(commands.userId, userId), inArray(commands.id, ids), eq(commands.status, 'sent')));
+  }
+
+  async complete(userId: string, results: BridgeSyncInput['commandResults']): Promise<boolean> {
+    let any = false;
     for (const r of results) {
-      await this.db
+      const done = await this.db
         .update(commands)
         .set({status: r.ok ? 'done' : 'failed', error: r.error ?? null, result: r.result ?? null, completedAt: new Date()})
-        .where(and(eq(commands.id, r.id), eq(commands.userId, userId), inArray(commands.status, ['sent', 'pending'])));
+        .where(and(eq(commands.id, r.id), eq(commands.userId, userId), inArray(commands.status, ['sent', 'pending'])))
+        .returning({id: commands.id});
+      if (done.length) this.live.commandDone(userId, r.id);
+      any ||= done.length > 0;
     }
     await this.scrubSecrets();
+    return any;
   }
 
   private async scrubSecrets() {
@@ -101,14 +119,20 @@ export class CommandService {
   }
 
   async expire(now = new Date()) {
-    await this.db
-      .update(commands)
-      .set({status: 'failed', error: 'The bridge did not report a result', completedAt: now})
-      .where(and(eq(commands.status, 'sent'), lt(commands.sentAt, new Date(now.getTime() - SENT_TIMEOUT_MS))));
-    await this.db
-      .update(commands)
-      .set({status: 'failed', error: 'The bridge is offline', completedAt: now})
-      .where(and(eq(commands.status, 'pending'), lt(commands.createdAt, new Date(now.getTime() - PENDING_TIMEOUT_MS))));
+    const expired = [
+      ...(await this.db
+        .update(commands)
+        .set({status: 'failed', error: 'The bridge did not report a result', completedAt: now})
+        .where(and(eq(commands.status, 'sent'), lt(commands.sentAt, new Date(now.getTime() - SENT_TIMEOUT_MS))))
+        .returning({id: commands.id, userId: commands.userId})),
+      ...(await this.db
+        .update(commands)
+        .set({status: 'failed', error: 'The bridge is offline', completedAt: now})
+        .where(and(eq(commands.status, 'pending'), lt(commands.createdAt, new Date(now.getTime() - PENDING_TIMEOUT_MS))))
+        .returning({id: commands.id, userId: commands.userId})),
+    ];
+    for (const c of expired) this.live.commandDone(c.userId, c.id);
+    if (expired.length) this.live.statusChanged(expired.map(c => c.userId));
     await this.scrubSecrets();
   }
 }

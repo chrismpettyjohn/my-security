@@ -1,4 +1,4 @@
-import {Icon, svgIcon, type GradientName} from 'my-design-kit';
+import {Icon, svgIcon, type GradientName} from '@ex-operato/design-kit';
 
 export const Glyph = {
   bell: Icon.bell,

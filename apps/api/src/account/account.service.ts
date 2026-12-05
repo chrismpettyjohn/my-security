@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {DB, type Db} from '../db/db.module';
 import {and, eq, ne, sql} from 'drizzle-orm';
+import {LiveService} from '../command/live.service';
 import {CommandService} from '../command/command.service';
 import {authorizeUrl, codeVerifier} from './simplisafe-oauth.util';
 import {encryptSecret, decryptSecret} from '../common/crypto.util';
@@ -21,6 +22,7 @@ export class AccountService {
   constructor(
     @Inject(DB) private db: Db,
     private commands: CommandService,
+    private live: LiveService,
   ) {}
 
   async simplisafe(userId: string): Promise<AccountStatus> {
@@ -68,6 +70,7 @@ export class AccountService {
         updatedAt: new Date(),
       })
       .where(eq(blinkAccounts.userId, userId));
+    this.live.bridgeChanged(userId);
   }
 
   async loginSimplisafe(userId: string, input: LoginInput) {
@@ -125,6 +128,7 @@ export class AccountService {
         updatedAt: new Date(),
       })
       .where(eq(simplisafeAccounts.userId, userId));
+    this.live.bridgeChanged(userId);
   }
 
   async settings(userId: string): Promise<Settings> {
@@ -134,7 +138,10 @@ export class AccountService {
   }
 
   async updateSettings(userId: string, input: SettingsInput): Promise<Settings> {
-    if (Object.keys(input).length) await this.db.update(users).set(input).where(eq(users.id, userId));
+    if (Object.keys(input).length) {
+      await this.db.update(users).set(input).where(eq(users.id, userId));
+      this.live.bridgeChanged(userId);
+    }
     return this.settings(userId);
   }
 
@@ -153,6 +160,7 @@ export class AccountService {
       }
       await tx.update(systems).set({synced: input.synced}).where(eq(systems.id, id));
     });
+    this.live.bridgeChanged(userId);
     return {ok: true};
   }
 }

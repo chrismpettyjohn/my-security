@@ -1,8 +1,8 @@
 import {DB, type Db} from '../db/db.module';
-import {NotificationService} from 'my-api-kit';
 import {Inject, Injectable} from '@nestjs/common';
 import {and, desc, eq, gte, ne} from 'drizzle-orm';
 import {DriftService} from '../drift/drift.service';
+import {NotificationService} from '@ex-operato/api-kit';
 import {decryptSecret, encryptSecret} from '../common/crypto.util';
 import {CommandService, commandTarget} from '../command/command.service';
 import {accountErrorAlert, alarmAlert} from '../notification/notification.messages';
@@ -32,23 +32,41 @@ export class SyncService {
     private notifications: NotificationService,
   ) {}
 
-  async process(userId: string, input: BridgeSyncInput, now = new Date()): Promise<BridgeSyncResult> {
-    await this.commandService.complete(userId, input.commandResults);
-    await this.recordSimplisafe(userId, input, now);
-    await this.recordBlink(userId, input, now);
-    await this.drift.evaluate(userId, now);
+  private credVersions = new Map<string, BridgeSyncInput['credVersions']>();
+
+  async process(userId: string, input: BridgeSyncInput, now = new Date()): Promise<{result: BridgeSyncResult; changed: boolean}> {
+    this.credVersions.set(userId, input.credVersions);
+    const changes = [
+      await this.commandService.complete(userId, input.commandResults),
+      await this.recordSimplisafe(userId, input, now),
+      await this.recordBlink(userId, input, now),
+      await this.drift.evaluate(userId, now),
+    ];
+    return {
+      result: {
+        config: await this.config(userId),
+        credentials: await this.credentials(userId, input.credVersions),
+        commands: await this.commandService.deliver(userId),
+      },
+      changed: changes.some(Boolean),
+    };
+  }
+
+  async pending(userId: string): Promise<BridgeSyncResult> {
+    const versions = this.credVersions.get(userId);
     return {
       config: await this.config(userId),
-      credentials: await this.credentials(userId, input.credVersions),
+      ...(versions ? {credentials: await this.credentials(userId, versions)} : {}),
       commands: await this.commandService.deliver(userId),
     };
   }
 
-  private async recordSimplisafe(userId: string, input: BridgeSyncInput, now: Date) {
+  private async recordSimplisafe(userId: string, input: BridgeSyncInput, now: Date): Promise<boolean> {
     const report = input.simplisafe;
-    if (!report) return;
+    if (!report) return false;
     const [account] = await this.db.select().from(simplisafeAccounts).where(eq(simplisafeAccounts.userId, userId));
-    if (!account || account.status === 'unlinked') return;
+    if (!account || account.status === 'unlinked') return false;
+    let changed = account.status !== (report.ok ? 'ok' : 'error') || account.lastError !== (report.error ?? null);
 
     const tokens = report.tokens;
     await this.db
@@ -71,26 +89,29 @@ export class SyncService {
       .where(eq(simplisafeAccounts.userId, userId));
 
     if (!report.ok && account.status === 'ok') void this.notifications.notify(userId, accountErrorAlert('SimpliSafe', report.error));
-    if (!report.ok) return;
+    if (!report.ok) return changed;
     const rows = await this.upsertSystems(userId, 'simplisafe', report.systems, now);
     if (rows.length && !rows.some(r => r.synced)) {
       await this.db.update(systems).set({synced: true}).where(eq(systems.id, rows[0]!.id));
+      changed = true;
     }
     for (const s of report.systems) {
       const row = rows.find(r => r.externalId === s.id)!;
       if (s.state === 'alarm' && row.currentState !== 'alarm') void this.notifications.notify(userId, alarmAlert(row.name));
-      await this.transition(userId, row, s.state, now, () => this.simplisafeSource(userId, row, s.state, now));
+      changed = (await this.transition(userId, row, s.state, now, () => this.simplisafeSource(userId, row, s.state, now))) || changed;
     }
+    return changed;
   }
 
-  private async recordBlink(userId: string, input: BridgeSyncInput, now: Date) {
+  private async recordBlink(userId: string, input: BridgeSyncInput, now: Date): Promise<boolean> {
     const report = input.blink;
     const [account] = await this.db.select().from(blinkAccounts).where(eq(blinkAccounts.userId, userId));
-    if (!account || account.status === 'unlinked') return;
+    if (!account || account.status === 'unlinked') return false;
     if (!report) {
       if (input.actions.length) await this.recordActions(userId, input.actions);
-      return;
+      return input.actions.length > 0;
     }
+    let changed = input.actions.length > 0 || account.status !== (report.ok ? 'ok' : 'error') || account.lastError !== (report.error ?? null);
 
     await this.db
       .update(blinkAccounts)
@@ -118,8 +139,9 @@ export class SyncService {
     await this.recordActions(userId, input.actions);
     for (const n of observed) {
       const row = rows.find(r => r.externalId === n.id)!;
-      await this.transition(userId, row, n.state, now, () => this.blinkSource(row, n.state, now));
+      changed = (await this.transition(userId, row, n.state, now, () => this.blinkSource(row, n.state, now))) || changed;
     }
+    return changed;
   }
 
   private async upsertSystems(userId: string, kind: SystemKind, observed: Omit<Observed, 'state'>[], now: Date, syncedByDefault = false) {
@@ -135,8 +157,8 @@ export class SyncService {
     return rows;
   }
 
-  private async transition(userId: string, row: SystemRow, state: SystemState, now: Date, source: () => Promise<EventSource>) {
-    if (row.currentState === state) return;
+  private async transition(userId: string, row: SystemRow, state: SystemState, now: Date, source: () => Promise<EventSource>): Promise<boolean> {
+    if (row.currentState === state) return false;
     const from = row.currentState;
     await this.db.insert(stateEvents).values({
       userId,
@@ -147,6 +169,7 @@ export class SyncService {
       source: from === null ? 'initial' : await source(),
     });
     await this.db.update(systems).set({currentState: state, stateSince: now}).where(eq(systems.id, row.id));
+    return true;
   }
 
   private async simplisafeSource(userId: string, row: SystemRow, state: SystemState, now: Date): Promise<EventSource> {
@@ -234,7 +257,7 @@ export class SyncService {
     return c?.id ?? null;
   }
 
-  private async config(userId: string): Promise<BridgeSyncResult['config']> {
+  private async config(userId: string): Promise<NonNullable<BridgeSyncResult['config']>> {
     const [u] = await this.db.select().from(users).where(eq(users.id, userId));
     const synced = await this.db
       .select({kind: systems.kind, externalId: systems.externalId})
@@ -248,8 +271,8 @@ export class SyncService {
     };
   }
 
-  private async credentials(userId: string, versions: BridgeSyncInput['credVersions']): Promise<BridgeSyncResult['credentials']> {
-    const out: BridgeSyncResult['credentials'] = {};
+  private async credentials(userId: string, versions: BridgeSyncInput['credVersions']): Promise<NonNullable<BridgeSyncResult['credentials']>> {
+    const out: NonNullable<BridgeSyncResult['credentials']> = {};
 
     const [ss] = await this.db
       .select()

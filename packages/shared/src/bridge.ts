@@ -94,10 +94,13 @@ export interface BridgeConfig {
   pollMs: number;
 }
 
+export const BRIDGE_REPORT = 'report';
+export const BRIDGE_SYNC = 'sync';
+
 export interface BridgeSyncResult {
-  config: BridgeConfig;
-  credentials: {simplisafe?: SimplisafeCredentials | null; blink?: BlinkCredentials | null};
-  commands: ({id: string} & CommandPayload)[];
+  config?: BridgeConfig;
+  credentials?: {simplisafe?: SimplisafeCredentials | null; blink?: BlinkCredentials | null};
+  commands?: ({id: string} & CommandPayload)[];
 }
 
-export type {Bridge, CreatedBridge} from 'my-api-kit/contracts';
+export type {Bridge, CreatedBridge} from '@ex-operato/api-kit/contracts';

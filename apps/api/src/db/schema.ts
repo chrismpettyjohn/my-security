@@ -1,4 +1,4 @@
-import {userColumns} from 'my-api-kit';
+import {userColumns} from '@ex-operato/api-kit';
 import {boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid} from 'drizzle-orm/pg-core';
 import type {CommandKind, CommandResultCode, EventSource, LinkStatus, MismatchCause, SystemKind, SystemState} from '@security/shared';
 
@@ -133,4 +133,4 @@ export const mismatches = pgTable(
   t => [index('mismatches_user_opened_idx').on(t.userId, t.openedAt)],
 );
 
-export {bridges, notificationDeliveries, notifications} from 'my-api-kit';
+export {bridges, notificationDeliveries, notifications} from '@ex-operato/api-kit';

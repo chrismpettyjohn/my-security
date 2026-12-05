@@ -1,6 +1,6 @@
 import {api, runCommand} from '../lib/api';
 import {errorMessage} from '@security/shared';
-import {Cell, formValue, ListSection, Sheet} from 'my-design-kit';
+import {Cell, formValue, ListSection, Sheet} from '@ex-operato/design-kit';
 import {createEffect, createSignal, For, Match, on, Show, Switch} from 'solid-js';
 
 type Phase = 'form' | 'signing_in' | 'code' | 'verifying' | 'success' | 'failure';
@@ -172,7 +172,7 @@ export function ConnectSheet(p: {open: boolean; onClose: () => void; vendor: Ven
             </form>
           </Match>
           <Match when={phase() === 'signing_in'}>
-            <Working title={`Connecting to ${name()}…`} detail="Your bridge is signing in. This takes up to one poll interval." />
+            <Working title={`Connecting to ${name()}…`} detail="Your bridge is signing in." />
           </Match>
           <Match when={phase() === 'code'}>
             <form ref={codeForm} onSubmit={verify}>

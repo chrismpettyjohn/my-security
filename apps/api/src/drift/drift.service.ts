@@ -1,14 +1,18 @@
 import {assessDrift} from './assess.util';
 import {DB, type Db} from '../db/db.module';
+import {LiveService} from '../command/live.service';
 import {and, eq, gte, isNull, ne} from 'drizzle-orm';
 import type {SimplisafeState} from '@security/shared';
 import {CommandService} from '../command/command.service';
-import {BridgeService, errorMessage, NotificationService} from 'my-api-kit';
+import {BridgeService, errorMessage, NotificationService} from '@ex-operato/api-kit';
 import {bridgeOfflineAlert, driftAlert} from '../notification/notification.messages';
 import {bridges, mismatches, syncActions, systems, users, type MismatchDetail} from '../db/schema';
 import {Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown} from '@nestjs/common';
 
 const SWEEP_MS = 30_000;
+
+const detailKey = (d: MismatchDetail) => d.networks.map(n => `${n.name}\u0000${n.actual}`).join('\u0001');
+const sameDetail = (a: MismatchDetail, b: MismatchDetail) => detailKey(a) === detailKey(b);
 const STALE_MS = 10 * 60_000;
 
 @Injectable()
@@ -22,6 +26,7 @@ export class DriftService implements OnApplicationBootstrap, OnApplicationShutdo
     private commands: CommandService,
     private notifications: NotificationService,
     private bridgeService: BridgeService,
+    private live: LiveService,
   ) {}
 
   onApplicationBootstrap() {
@@ -38,7 +43,7 @@ export class DriftService implements OnApplicationBootstrap, OnApplicationShutdo
     try {
       await this.commands.expire(now);
       const rows = await this.db.select({userId: bridges.userId}).from(bridges);
-      for (const r of rows) await this.evaluate(r.userId, now);
+      for (const r of rows) if (await this.evaluate(r.userId, now)) this.live.statusChanged(r.userId);
     } catch (e) {
       this.log.warn(`sweep: ${errorMessage(e)}`);
     } finally {
@@ -46,12 +51,12 @@ export class DriftService implements OnApplicationBootstrap, OnApplicationShutdo
     }
   }
 
-  async evaluate(userId: string, now = new Date()) {
+  async evaluate(userId: string, now = new Date()): Promise<boolean> {
     const [bridge] = await this.db.select().from(bridges).where(eq(bridges.userId, userId));
-    if (!bridge) return;
+    if (!bridge) return false;
     const offline = !this.bridgeService.isOnline(bridge, now.getTime());
-    await this.trackOutage(userId, offline, bridge.lastSeenAt, bridge.createdAt, now);
-    if (offline) return;
+    const outageChanged = await this.trackOutage(userId, offline, bridge.lastSeenAt, bridge.createdAt, now);
+    if (offline) return outageChanged;
 
     const [user] = await this.db.select({syncEnabled: users.syncEnabled}).from(users).where(eq(users.id, userId));
     const synced = await this.db
@@ -80,17 +85,19 @@ export class DriftService implements OnApplicationBootstrap, OnApplicationShutdo
     const [open] = await this.openMismatch(userId, false);
     if (assessment.kind === 'in_sync') {
       if (open) await this.db.update(mismatches).set({resolvedAt: now}).where(eq(mismatches.id, open.id));
-      return;
+      return outageChanged || !!open;
     }
-    if (assessment.kind !== 'drift') return;
+    if (assessment.kind !== 'drift') return outageChanged;
     const detail: MismatchDetail = {networks: assessment.networks};
     if (open) {
+      if (sameDetail(open.detail, detail) && open.expected === assessment.expected) return outageChanged;
       await this.db.update(mismatches).set({detail, expected: assessment.expected}).where(eq(mismatches.id, open.id));
     } else {
       await this.db.insert(mismatches).values({userId, cause: assessment.cause, expected: assessment.expected, detail, openedAt: now});
       this.log.log(`user ${userId}: mismatch (${assessment.cause}) on ${assessment.networks.map(n => n.name).join(', ')}`);
       void this.notifications.notify(userId, driftAlert(assessment.cause, assessment.networks, assessment.expected));
     }
+    return true;
   }
 
   openMismatch(userId: string, outage: boolean) {
@@ -107,15 +114,19 @@ export class DriftService implements OnApplicationBootstrap, OnApplicationShutdo
       .limit(1);
   }
 
-  private async trackOutage(userId: string, offline: boolean, lastSeenAt: Date | null, createdAt: Date, now: Date) {
+  private async trackOutage(userId: string, offline: boolean, lastSeenAt: Date | null, createdAt: Date, now: Date): Promise<boolean> {
     const [open] = await this.openMismatch(userId, true);
     if (offline && !open) {
       await this.db
         .insert(mismatches)
         .values({userId, cause: 'bridge_offline', expected: null, detail: {networks: []}, openedAt: lastSeenAt ?? createdAt});
       if (lastSeenAt) void this.notifications.notify(userId, bridgeOfflineAlert(lastSeenAt));
-    } else if (!offline && open) {
-      await this.db.update(mismatches).set({resolvedAt: now}).where(eq(mismatches.id, open.id));
+      return true;
     }
+    if (!offline && open) {
+      await this.db.update(mismatches).set({resolvedAt: now}).where(eq(mismatches.id, open.id));
+      return true;
+    }
+    return false;
   }
 }

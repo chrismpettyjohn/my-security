@@ -1,7 +1,7 @@
 import {onMount} from 'solid-js';
-import {storage} from 'my-design-kit';
 import {api, setToken} from '../lib/api';
 import {OAUTH_STATE_KEY} from '../lib/signin';
+import {storage} from '@ex-operato/design-kit';
 import {refetchUnread} from '../lib/notifications';
 import type {AuthResponse} from '@security/shared';
 import {useNavigate, useSearchParams} from '@solidjs/router';

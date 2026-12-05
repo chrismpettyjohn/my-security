@@ -1,4 +1,4 @@
-export * from 'my-api-kit/contracts';
+export * from '@ex-operato/api-kit/contracts';
 export * from './state';
 export * from './bridge';
 export * from './account';

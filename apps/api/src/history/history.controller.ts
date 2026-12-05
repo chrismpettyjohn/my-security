@@ -1,5 +1,5 @@
-import {UserId} from 'my-api-kit';
-import {ZodQuery} from 'my-api-kit';
+import {UserId} from '@ex-operato/api-kit';
+import {ZodQuery} from '@ex-operato/api-kit';
 import {Controller, Get} from '@nestjs/common';
 import {HistoryService} from './history.service';
 import {HistoryQuery, type HistoryPage} from '@security/shared';
