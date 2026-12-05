@@ -36,6 +36,7 @@ export class BridgeRunner {
   private lastSimplisafe = new Map<string, SimplisafeState>();
   private simplisafeSystems: SimplisafeSystem[] | null = null;
   private simplisafeSetThisTick = false;
+  private blinkReadThisTick: BridgeSyncInput['blink'] | undefined;
   private events: SimplisafeEvents | null = null;
   private simplisafeFastUntil = 0;
   private blinkFastUntil = 0;
@@ -55,6 +56,7 @@ export class BridgeRunner {
   async tick(): Promise<number> {
     for (const result of this.inbox.splice(0)) this.apply(result);
     this.simplisafeSetThisTick = false;
+    this.blinkReadThisTick = undefined;
     await this.runCommands();
     await this.poll();
     await this.sync();
@@ -170,11 +172,15 @@ export class BridgeRunner {
         () => null,
         (e: unknown) => (e instanceof Error ? e : new Error(errorMessage(e))),
       ),
-      Promise.all(networks.map(id => this.applyBlink(id, target === 'armed', {trigger}))),
+      Promise.all(networks.map(id => this.applyBlink(id, target === 'armed', {trigger}))).then(async done => {
+        if (done.length) this.blinkReadThisTick = await this.readBlink();
+        return done;
+      }),
     ]);
     if (refused) {
       const undo = actions.filter(a => a.ok);
       for (const a of actions) delete a.trigger;
+      this.blinkReadThisTick = undefined;
       if (undo.length) {
         this.log(`SimpliSafe refused (${refused.message}); undoing Blink`);
         await Promise.all(undo.map(a => this.applyBlink(a.networkId, a.action !== 'arm', {})));
@@ -226,7 +232,7 @@ export class BridgeRunner {
       const systems = await this.pollSimplisafe();
       if (systems) await this.applySyncRule(systems);
     }
-    await this.pollBlink();
+    this.report.blink = this.blinkReadThisTick ?? (await this.readBlink());
   }
 
   private async pollSimplisafe(): Promise<SimplisafeSystem[] | null> {
@@ -243,15 +249,15 @@ export class BridgeRunner {
     }
   }
 
-  private async pollBlink() {
+  private async readBlink(): Promise<BridgeSyncInput['blink']> {
     const blink = this.blink?.client;
-    if (!blink?.linked) return;
+    if (!blink?.linked) return undefined;
     try {
       const networks = await blink.listNetworks();
       for (const n of networks) if (this.blinkExpected.get(n.id) === n.armed) this.blinkExpected.delete(n.id);
-      this.report.blink = {ok: true, networks, tokens: blink.takeRotatedTokens()};
+      return {ok: true, networks, tokens: blink.takeRotatedTokens()};
     } catch (e) {
-      this.report.blink = {ok: false, error: errorMessage(e), networks: [], tokens: blink.takeRotatedTokens()};
+      return {ok: false, error: errorMessage(e), networks: [], tokens: blink.takeRotatedTokens()};
     }
   }
 
