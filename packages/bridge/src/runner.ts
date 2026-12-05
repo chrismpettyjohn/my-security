@@ -56,10 +56,6 @@ export class BridgeRunner {
     for (const result of this.inbox.splice(0)) this.apply(result);
     this.simplisafeSetThisTick = false;
     await this.runCommands();
-    if (this.commandResults.length || this.actions.length) {
-      this.report = this.simplisafeSetThisTick ? {simplisafe: this.knownSimplisafe()} : {};
-      await this.sync();
-    }
     await this.poll();
     await this.sync();
     const now = Date.now();
