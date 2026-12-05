@@ -1,5 +1,5 @@
 import {api} from './api';
-import {storage} from 'my-design-kit';
+import {storage} from '@ex-operato/design-kit';
 import type {DiscordAuthUrl} from '@security/shared';
 
 export const OAUTH_STATE_KEY = 'security.oauthState';

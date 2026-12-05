@@ -10,7 +10,7 @@ import {HistoryModule} from './history/history.module';
 import {agentSource, agentVersion} from '@security/bridge';
 import {WELCOME} from './notification/notification.messages';
 import {BRIDGE_OFFLINE_CHECKS_DISABLED, env, kitOptions} from './config';
-import {ApiKitModule, AuthModule, BridgeModule as KitBridgeModule, DatabaseModule, NotificationModule} from 'my-api-kit';
+import {ApiKitModule, AuthModule, BridgeModule as KitBridgeModule, DatabaseModule, NotificationModule} from '@ex-operato/api-kit';
 
 @Module({
   imports: [

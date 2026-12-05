@@ -1,5 +1,5 @@
 import {onMount} from 'solid-js';
-import {storage} from 'my-design-kit';
+import {storage} from '@ex-operato/design-kit';
 import {api, setToken} from '../lib/api';
 import {OAUTH_STATE_KEY} from '../lib/signin';
 import {refetchUnread} from '../lib/notifications';

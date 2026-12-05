@@ -2,7 +2,7 @@ import type {Response} from 'express';
 import {SyncService} from './sync.service';
 import {BridgeSyncInput} from '@security/shared';
 import {Controller, HttpCode, Post, Res} from '@nestjs/common';
-import {BridgeAuth, type BridgeRecord, BridgeService, CurrentBridge, ZodBody} from 'my-api-kit';
+import {BridgeAuth, type BridgeRecord, BridgeService, CurrentBridge, ZodBody} from '@ex-operato/api-kit';
 
 @Controller('bridge')
 export class BridgeController {

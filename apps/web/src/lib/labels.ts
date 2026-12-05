@@ -1,4 +1,4 @@
-import type {Tone} from 'my-design-kit';
+import type {Tone} from '@ex-operato/design-kit';
 import type {EventSource, LinkStatus, MismatchCause, SystemState} from '@security/shared';
 
 const STATE_LABEL: Record<SystemState, string> = {

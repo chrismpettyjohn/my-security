@@ -1,4 +1,4 @@
-import 'my-design-kit/styles.css';
+import '@ex-operato/design-kit/styles.css';
 import './styles.css';
 import Login from './pages/Login';
 import {render} from 'solid-js/web';

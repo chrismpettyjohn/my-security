@@ -2,7 +2,7 @@ import {api} from '../lib/api';
 import {Timeline} from '../components/Timeline';
 import {createEffect, createSignal, on, Show} from 'solid-js';
 import type {HistoryPage, TimelineEntry} from '@security/shared';
-import {Button, createAction, PageHead, Segmented} from 'my-design-kit';
+import {Button, createAction, PageHead, Segmented} from '@ex-operato/design-kit';
 
 const FILTERS = ['all', 'state', 'action', 'mismatch'] as const;
 type Filter = (typeof FILTERS)[number];

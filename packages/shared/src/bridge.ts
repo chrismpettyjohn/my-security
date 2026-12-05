@@ -100,4 +100,4 @@ export interface BridgeSyncResult {
   commands: ({id: string} & CommandPayload)[];
 }
 
-export type {Bridge, CreatedBridge} from 'my-api-kit/contracts';
+export type {Bridge, CreatedBridge} from '@ex-operato/api-kit/contracts';

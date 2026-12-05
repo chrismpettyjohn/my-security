@@ -1,7 +1,7 @@
 import {Show} from 'solid-js';
 import {logout, me} from '../lib/api';
 import {badgeText, unread} from '../lib/notifications';
-import {Avatar, Menu, MenuHeader, MenuItem, MenuTrigger} from 'my-design-kit';
+import {Avatar, Menu, MenuHeader, MenuItem, MenuTrigger} from '@ex-operato/design-kit';
 
 function CountBadge(p: {count: number; onAvatar?: boolean}) {
   return (

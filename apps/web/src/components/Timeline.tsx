@@ -2,7 +2,7 @@ import {For, Show} from 'solid-js';
 import {Glyph, TILE} from './icons';
 import type {TimelineEntry} from '@security/shared';
 import {clock, dayLabel, duration} from '../lib/format';
-import {Badge, Cell, IconTile, ListSection} from 'my-design-kit';
+import {Badge, Cell, IconTile, ListSection} from '@ex-operato/design-kit';
 import {CAUSE_LABEL, SOURCE_LABEL, stateLabel, stateTone} from '../lib/labels';
 
 function groupByDay(entries: TimelineEntry[]) {

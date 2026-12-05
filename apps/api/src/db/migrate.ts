@@ -1,8 +1,8 @@
 import {env} from '../config';
-import {Migrator} from 'my-api-kit';
+import {Migrator} from '@ex-operato/api-kit';
 import {fileURLToPath} from 'node:url';
 
-export type {Sql} from 'my-api-kit';
+export type {Sql} from '@ex-operato/api-kit';
 
 export const migrator = new Migrator({
   databaseUrl: env.databaseUrl,

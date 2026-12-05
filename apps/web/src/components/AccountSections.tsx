@@ -5,7 +5,7 @@ import {api, runCommand} from '../lib/api';
 import type {AccountStatus} from '@security/shared';
 import {createSignal, Show, type JSX} from 'solid-js';
 import {ConnectSheet, type Vendor} from './ConnectSheet';
-import {Badge, Cell, createAction, FormSheet, formValue, IconTile, ListSection, type Tone} from 'my-design-kit';
+import {Badge, Cell, createAction, FormSheet, formValue, IconTile, ListSection, type Tone} from '@ex-operato/design-kit';
 
 interface Provider extends Vendor {
   tile: () => JSX.Element;

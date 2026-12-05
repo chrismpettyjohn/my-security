@@ -5,7 +5,7 @@ import {BridgeSection} from '../components/BridgeSection';
 import {NotificationSection} from '../components/NotificationSection';
 import type {Settings as SettingsT, SystemView} from '@security/shared';
 import {BlinkSection, SimplisafeSection} from '../components/AccountSections';
-import {Cell, createAction, ListSection, PageHead, Toggle} from 'my-design-kit';
+import {Cell, createAction, ListSection, PageHead, Toggle} from '@ex-operato/design-kit';
 
 const POLL_OPTIONS = [5, 10, 15, 30, 60];
 

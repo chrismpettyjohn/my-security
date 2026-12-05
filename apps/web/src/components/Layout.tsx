@@ -2,7 +2,7 @@ import {UserMenu} from './UserMenu';
 import {me, token} from '../lib/api';
 import {reconnectDiscord} from '../lib/signin';
 import {createEffect, Show, type JSX} from 'solid-js';
-import {Brand, Container, Navbar} from 'my-design-kit';
+import {Brand, Container, Navbar} from '@ex-operato/design-kit';
 import {A, Navigate, type RouteSectionProps} from '@solidjs/router';
 
 export function Layout(props: RouteSectionProps) {

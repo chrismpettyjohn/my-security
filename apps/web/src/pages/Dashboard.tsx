@@ -5,7 +5,7 @@ import {ago, duration} from '../lib/format';
 import {CAUSE_LABEL, stateLabel, stateTone} from '../lib/labels';
 import type {PendingCommand, Status, SystemView} from '@security/shared';
 import {createEffect, createSignal, For, onCleanup, Show} from 'solid-js';
-import {Alert, Badge, Cell, createAction, ListSection, PageHead, Toggle} from 'my-design-kit';
+import {Alert, Badge, Cell, createAction, ListSection, PageHead, Toggle} from '@ex-operato/design-kit';
 
 const TOGGLE_TIMEOUT_MS = 60_000;
 const FAST_REFRESH_MS = 1_000;

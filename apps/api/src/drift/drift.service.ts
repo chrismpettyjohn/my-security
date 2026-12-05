@@ -3,7 +3,7 @@ import {DB, type Db} from '../db/db.module';
 import {and, eq, gte, isNull, ne} from 'drizzle-orm';
 import type {SimplisafeState} from '@security/shared';
 import {CommandService} from '../command/command.service';
-import {BridgeService, errorMessage, NotificationService} from 'my-api-kit';
+import {BridgeService, errorMessage, NotificationService} from '@ex-operato/api-kit';
 import {bridgeOfflineAlert, driftAlert} from '../notification/notification.messages';
 import {bridges, mismatches, syncActions, systems, users, type MismatchDetail} from '../db/schema';
 import {Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown} from '@nestjs/common';

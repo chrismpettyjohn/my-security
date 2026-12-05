@@ -1,4 +1,4 @@
-import {UserId} from 'my-api-kit';
+import {UserId} from '@ex-operato/api-kit';
 import type {Status} from '@security/shared';
 import {Controller, Get} from '@nestjs/common';
 import {StatusService} from './status.service';

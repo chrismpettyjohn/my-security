@@ -1,5 +1,5 @@
 import {API_URL} from '../config';
-import {storage} from 'my-design-kit';
+import {storage} from '@ex-operato/design-kit';
 import type {CommandResultCode, Me} from '@security/shared';
 import {createResource, createRoot, createSignal} from 'solid-js';
 

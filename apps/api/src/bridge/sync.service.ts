@@ -1,5 +1,5 @@
 import {DB, type Db} from '../db/db.module';
-import {NotificationService} from 'my-api-kit';
+import {NotificationService} from '@ex-operato/api-kit';
 import {Inject, Injectable} from '@nestjs/common';
 import {and, desc, eq, gte, ne} from 'drizzle-orm';
 import {DriftService} from '../drift/drift.service';

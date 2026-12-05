@@ -1,6 +1,6 @@
 import {startSignIn} from '../lib/signin';
 import {useSearchParams} from '@solidjs/router';
-import {AuthCard, Button, createAction} from 'my-design-kit';
+import {AuthCard, Button, createAction} from '@ex-operato/design-kit';
 
 export default function Login() {
   const [params] = useSearchParams<{error?: string}>();

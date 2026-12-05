@@ -3,7 +3,7 @@ import {useNavigate} from '@solidjs/router';
 import {createResource, For, Show} from 'solid-js';
 import type {UserNotification} from '@security/shared';
 import {fetchInbox, markAllRead, markRead} from '../lib/notifications';
-import {Button, Cell, createAction, Icon, IconButton, ListSection, PageHead} from 'my-design-kit';
+import {Button, Cell, createAction, Icon, IconButton, ListSection, PageHead} from '@ex-operato/design-kit';
 
 export default function Notifications() {
   const nav = useNavigate();

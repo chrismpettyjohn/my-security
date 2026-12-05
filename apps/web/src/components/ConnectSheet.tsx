@@ -1,6 +1,6 @@
 import {api, runCommand} from '../lib/api';
 import {errorMessage} from '@security/shared';
-import {Cell, formValue, ListSection, Sheet} from 'my-design-kit';
+import {Cell, formValue, ListSection, Sheet} from '@ex-operato/design-kit';
 import {createEffect, createSignal, For, Match, on, Show, Switch} from 'solid-js';
 
 type Phase = 'form' | 'signing_in' | 'code' | 'verifying' | 'success' | 'failure';

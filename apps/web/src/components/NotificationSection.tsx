@@ -4,7 +4,7 @@ import {startSignIn} from '../lib/signin';
 import {createResource, Show} from 'solid-js';
 import {refetchUnread} from '../lib/notifications';
 import type {DiscordNotificationSettings} from '@security/shared';
-import {Cell, createAction, IconTile, ListSection, Row} from 'my-design-kit';
+import {Cell, createAction, IconTile, ListSection, Row} from '@ex-operato/design-kit';
 
 const PATH = '/notifications/discord';
 

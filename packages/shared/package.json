@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "my-api-kit": "^0.1.1",
+    "@ex-operato/api-kit": "^0.1.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
