@@ -18,7 +18,7 @@
     "apps/api": {
       "name": "api",
       "dependencies": {
-        "@ex-operato/api-kit": "^0.2.0",
+        "@ex-operato/api-kit": "^0.2.1",
         "@nestjs/common": "^11.0.0",
         "@nestjs/core": "^11.0.0",
         "@nestjs/platform-express": "^11.0.0",
@@ -67,7 +67,7 @@
       "name": "@security/shared",
       "version": "0.0.0",
       "dependencies": {
-        "@ex-operato/api-kit": "^0.2.0",
+        "@ex-operato/api-kit": "^0.2.1",
         "zod": "^3.24.1",
       },
       "devDependencies": {
@@ -194,7 +194,7 @@
 
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.4.1", "", { "dependencies": { "@eslint/core": "^0.17.0", "levn": "^0.4.1" } }, "sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA=="],
 
-    "@ex-operato/api-kit": ["@ex-operato/api-kit@0.2.0", "", { "dependencies": { "@ex-operato/bridge-kit": "^0.2.0", "jose": "^5.9.6", "ws": "^8.23.1" }, "peerDependencies": { "@nestjs/common": "^11.0.0", "@nestjs/core": "^11.0.0", "@nestjs/platform-express": "^11.0.0", "drizzle-orm": "^0.38.3", "express": "^5", "postgres": "^3.4.5", "reflect-metadata": "^0.2.2", "rxjs": "^7.8.1", "zod": "^3.24.1" } }, "sha512-fmVPHc76DzEdtadK+xInhYbkwpQRAbDjpCB9ADooAqgM9XigH2Mi2JNMhwmK6axaHERfHCvyZjOt/znuxOJB6g=="],
+    "@ex-operato/api-kit": ["@ex-operato/api-kit@0.2.1", "", { "dependencies": { "@ex-operato/bridge-kit": "^0.2.0", "jose": "^5.9.6", "ws": "^8.23.1" }, "peerDependencies": { "@nestjs/common": "^11.0.0", "@nestjs/core": "^11.0.0", "@nestjs/platform-express": "^11.0.0", "drizzle-orm": "^0.38.3", "express": "^5", "postgres": "^3.4.5", "reflect-metadata": "^0.2.2", "rxjs": "^7.8.1", "zod": "^3.24.1" } }, "sha512-ZU1OuNuaXSk9TbjOjLTQfJr0XQShm0lgScscD1cwIHko0OnlqlIBsijkGvaFUJDWwYGGvkQnbyYIce3xFstcrA=="],
 
     "@ex-operato/bridge-kit": ["@ex-operato/bridge-kit@0.2.0", "", { "dependencies": { "aedes": "^1.2.0", "mqtt": "^5.17.0", "ws": "^8.23.1" } }, "sha512-lHGzP2RL1tdWdW9oUAVnmfqgWVsiFIqXQXWj+3z4gvwOjuCEW5Q7v6MwLelq5xgCxevoedRpEpfmGF9ITRYS8Q=="],
 
