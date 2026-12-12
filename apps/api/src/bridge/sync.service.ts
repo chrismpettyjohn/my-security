@@ -22,6 +22,15 @@ type SystemRow = typeof systems.$inferSelect;
 type Observed = {id: string; name: string; state: SystemState};
 
 const ATTRIBUTION_WINDOW_MS = 5 * 60_000;
+const ACCOUNT_ERROR_GRACE_MS = 10 * 60_000;
+
+const errorSince = (account: {errorSince: Date | null}, ok: boolean, now: Date) => (ok ? null : (account.errorSince ?? now));
+
+const errorOutlastedGrace = (account: {errorSince: Date | null; updatedAt: Date}, now: Date) => {
+  if (!account.errorSince) return false;
+  const start = account.errorSince.getTime();
+  return now.getTime() - start >= ACCOUNT_ERROR_GRACE_MS && account.updatedAt.getTime() - start < ACCOUNT_ERROR_GRACE_MS;
+};
 
 @Injectable()
 export class SyncService {
@@ -83,12 +92,13 @@ export class SyncService {
           : {}),
         status: report.ok ? 'ok' : 'error',
         lastError: report.error ?? null,
+        errorSince: errorSince(account, report.ok, now),
         ...(report.ok ? {lastPollAt: now} : {}),
         updatedAt: now,
       })
       .where(eq(simplisafeAccounts.userId, userId));
 
-    if (!report.ok && account.status === 'ok') void this.notifications.notify(userId, accountErrorAlert('SimpliSafe', report.error));
+    if (!report.ok && errorOutlastedGrace(account, now)) void this.notifications.notify(userId, accountErrorAlert('SimpliSafe', report.error));
     if (!report.ok) return changed;
     const rows = await this.upsertSystems(userId, 'simplisafe', report.systems, now);
     if (rows.length && !rows.some(r => r.synced)) {
@@ -127,12 +137,13 @@ export class SyncService {
           : {}),
         status: report.ok ? 'ok' : 'error',
         lastError: report.error ?? null,
+        errorSince: errorSince(account, report.ok, now),
         ...(report.ok ? {lastPollAt: now} : {}),
         updatedAt: now,
       })
       .where(eq(blinkAccounts.userId, userId));
 
-    if (!report.ok && account.status === 'ok') void this.notifications.notify(userId, accountErrorAlert('Blink', report.error));
+    if (!report.ok && errorOutlastedGrace(account, now)) void this.notifications.notify(userId, accountErrorAlert('Blink', report.error));
 
     const observed = report.networks.map(n => ({id: n.id, name: n.name, state: (n.armed ? 'armed' : 'disarmed') as SystemState}));
     const rows = await this.upsertSystems(userId, 'blink_network', observed, now, true);

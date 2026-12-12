@@ -26,6 +26,7 @@ export const simplisafeAccounts = pgTable('simplisafe_accounts', {
   credVersion: integer('cred_version').notNull().default(1),
   lastPollAt: at('last_poll_at'),
   lastError: text('last_error'),
+  errorSince: at('error_since'),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 
@@ -41,6 +42,7 @@ export const blinkAccounts = pgTable('blink_accounts', {
   credVersion: integer('cred_version').notNull().default(1),
   lastPollAt: at('last_poll_at'),
   lastError: text('last_error'),
+  errorSince: at('error_since'),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 

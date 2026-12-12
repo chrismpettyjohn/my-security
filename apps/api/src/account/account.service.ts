@@ -42,6 +42,7 @@ export class AccountService {
       refreshTokenEnc: null,
       accessExpiresAt: null,
       lastError: null,
+      errorSince: null,
       updatedAt: new Date(),
     };
     await this.db
@@ -66,6 +67,7 @@ export class AccountService {
         refreshTokenEnc: null,
         accessExpiresAt: null,
         lastError: null,
+        errorSince: null,
         credVersion: sql`${blinkAccounts.credVersion} + 1`,
         updatedAt: new Date(),
       })
@@ -99,6 +101,7 @@ export class AccountService {
       accessExpiresAt: null,
       ssUserId: null,
       lastError: null,
+      errorSince: null,
       updatedAt: new Date(),
     };
     await this.db
@@ -124,6 +127,7 @@ export class AccountService {
         accessExpiresAt: null,
         pkceVerifierEnc: null,
         lastError: null,
+        errorSince: null,
         credVersion: sql`${simplisafeAccounts.credVersion} + 1`,
         updatedAt: new Date(),
       })
