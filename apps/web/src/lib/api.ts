@@ -1,17 +1,20 @@
+import {create} from 'zustand';
 import {API_URL} from '../config';
 import {nextRealtime} from './realtime';
 import {storage} from '@ex-operato/design-kit';
 import type {CommandResultCode, Me} from '@security/shared';
-import {createResource, createRoot, createSignal} from 'solid-js';
 
 const TOKEN_KEY = 'security.token';
 
-const [token, setTokenSignal] = createSignal<string | null>(storage.get(TOKEN_KEY));
-export {token};
+type AuthState = {token: string | null; me: Me | undefined};
+
+export const useAuth = create<AuthState>(() => ({token: storage.get(TOKEN_KEY), me: undefined}));
+
+export const token = () => useAuth.getState().token;
 
 export function setToken(t: string | null) {
   storage.set(TOKEN_KEY, t);
-  setTokenSignal(t);
+  useAuth.setState({token: t, me: undefined});
 }
 
 export const logout = () => setToken(null);
@@ -44,7 +47,14 @@ export async function api<T = unknown>(path: string, init: {method?: string; bod
   return data as T;
 }
 
-export const [me] = createRoot(() => createResource(token, () => api<Me>('/auth/me')));
+async function loadMe(t: string | null) {
+  if (!t) return;
+  const me = await api<Me>('/auth/me').catch(() => undefined);
+  if (useAuth.getState().token === t) useAuth.setState({me});
+}
+
+void loadMe(token());
+useAuth.subscribe((s, prev) => s.token !== prev.token && void loadMe(s.token));
 
 const COMMAND_CHECK_MS = 5_000;
 const COMMAND_TIMEOUT_MS = 3 * 60_000;

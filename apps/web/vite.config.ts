@@ -1,3 +1,3 @@
 import {defineConfig} from 'vite';
-import solid from 'vite-plugin-solid';
-export default defineConfig({plugins: [solid()], server: {host: 'localhost', port: 5174, strictPort: true}});
+import react from '@vitejs/plugin-react';
+export default defineConfig({plugins: [react()], server: {host: 'localhost', port: 5174, strictPort: true}});

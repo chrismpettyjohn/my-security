@@ -1,34 +1,35 @@
+import {useAuth} from '../lib/api';
 import {UserMenu} from './UserMenu';
-import {me, token} from '../lib/api';
+import {Link, Redirect} from 'wouter';
 import {reconnectDiscord} from '../lib/signin';
-import {createEffect, Show, type JSX} from 'solid-js';
+import {useEffect, type ReactNode} from 'react';
 import {Brand, Container, Navbar} from '@ex-operato/design-kit';
-import {A, Navigate, type RouteSectionProps} from '@solidjs/router';
 
-export function Layout(props: RouteSectionProps) {
-  createEffect(() => {
-    if (me()?.discordAppInstalled === false) reconnectDiscord();
-  });
+export function Layout(props: {children: ReactNode}) {
+  const token = useAuth(s => s.token);
+  const discordAppInstalled = useAuth(s => s.me?.discordAppInstalled);
+  useEffect(() => {
+    if (discordAppInstalled === false) reconnectDiscord();
+  }, [discordAppInstalled]);
+  if (!token) return <Redirect to="/login" replace />;
   return (
-    <Show when={token()} fallback={<Navigate href="/login" />}>
+    <>
       <Navbar
         tone="tinted"
         tint="#5e5ce6"
         brand={
           <>
             <Brand href="/" mark={<img src="/logo.svg" alt="" />} name="MySecurity" />
-            <nav class="nav-links">
-              <A href="/" end>
-                Dashboard
-              </A>
-              <A href="/history">History</A>
+            <nav className="nav-links">
+              <Link href="/">Dashboard</Link>
+              <Link href="/history">History</Link>
             </nav>
           </>
         }
       >
         <UserMenu />
       </Navbar>
-      <Container>{props.children as JSX.Element}</Container>
-    </Show>
+      <Container>{props.children}</Container>
+    </>
   );
 }

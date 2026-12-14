@@ -2,13 +2,13 @@ import {ago} from '../lib/format';
 import {Glyph, TILE} from './icons';
 import {LINK_LABEL} from '../lib/labels';
 import {api, runCommand} from '../lib/api';
+import {useState, type ReactNode} from 'react';
 import type {AccountStatus} from '@security/shared';
-import {createSignal, Show, type JSX} from 'solid-js';
 import {ConnectSheet, type Vendor} from './ConnectSheet';
-import {Badge, Cell, createAction, FormSheet, formValue, IconTile, ListSection, type Tone} from '@ex-operato/design-kit';
+import {Badge, Cell, FormSheet, formValue, IconTile, ListSection, useAction, type Tone} from '@ex-operato/design-kit';
 
 interface Provider extends Vendor {
-  tile: () => JSX.Element;
+  tile: () => ReactNode;
   about: string;
 }
 
@@ -30,21 +30,16 @@ const BLINK: Provider = {
 
 const SIMPLISAFE_SCHEME = 'com.simplisafe.mobile://';
 
-function StatusCell(p: {account: AccountStatus; name: string; tile: JSX.Element}) {
-  const detail = () => {
-    const a = p.account;
-    if (a.status === 'error') return a.lastError ?? 'Error';
-    if (a.status === 'ok') return `Checked ${ago(a.lastPollAt)}`;
-    return LINK_LABEL[a.status];
-  };
-  const tone = () =>
-    (({ok: 'ok', error: 'bad', unlinked: 'neutral', awaiting_code: 'warn'}) as const satisfies Record<string, Tone>)[p.account.status];
+function StatusCell(p: {account: AccountStatus; name: string; tile: ReactNode}) {
+  const a = p.account;
+  const detail = a.status === 'error' ? (a.lastError ?? 'Error') : a.status === 'ok' ? `Checked ${ago(a.lastPollAt)}` : LINK_LABEL[a.status];
+  const tone = ({ok: 'ok', error: 'bad', unlinked: 'neutral', awaiting_code: 'warn'} as const satisfies Record<string, Tone>)[a.status];
   return (
     <Cell
       lead={p.tile}
       title={p.name}
-      detail={<span class={p.account.status === 'error' ? 'tl-error' : undefined}>{detail()}</span>}
-      trailing={<Badge tone={tone()}>{{ok: 'Connected', error: 'Error', unlinked: 'Off', awaiting_code: 'Setup'}[p.account.status]}</Badge>}
+      detail={<span className={p.account.status === 'error' ? 'tl-error' : undefined}>{detail}</span>}
+      trailing={<Badge tone={tone}>{{ok: 'Connected', error: 'Error', unlinked: 'Off', awaiting_code: 'Setup'}[p.account.status]}</Badge>}
     />
   );
 }
@@ -70,25 +65,25 @@ function SimplisafeBrowserSignIn(p: {url: string; onClose: () => void}) {
             open the SimpliSafe login
           </a>{' '}
           in that tab and sign in. <b>3.</b> The page then seems to do nothing, but the console shows “Failed to launch '
-          <span class="dk-mono">{SIMPLISAFE_SCHEME}…?code=…</span>'”. Copy that address, paste it above and tap Done within a few minutes.
+          <span className="dk-mono">{SIMPLISAFE_SCHEME}…?code=…</span>'”. Copy that address, paste it above and tap Done within a few minutes.
         </>
       }
     >
       <Cell>
-        <input name="code" placeholder={`${SIMPLISAFE_SCHEME}…?code=…`} autocomplete="off" required />
+        <input name="code" placeholder={`${SIMPLISAFE_SCHEME}…?code=…`} autoComplete="off" required />
       </Cell>
     </FormSheet>
   );
 }
 
 function AccountSection(p: {provider: Provider; account: AccountStatus; bridgeOnline: boolean; onChange: () => void; browser?: boolean}) {
-  const [connecting, setConnecting] = createSignal(false);
-  const [browserUrl, setBrowserUrl] = createSignal<string | null>(null);
-  const {busy, error, run} = createAction();
-  const name = () => p.provider.name;
+  const [connecting, setConnecting] = useState(false);
+  const [browserUrl, setBrowserUrl] = useState<string | null>(null);
+  const {busy, error, run} = useAction();
+  const name = p.provider.name;
 
   const disconnect = () =>
-    confirm(`Disconnect ${name()}? History is kept.`) &&
+    confirm(`Disconnect ${name}? History is kept.`) &&
     run(async () => {
       await api(p.provider.path, {method: 'DELETE'});
       p.onChange();
@@ -97,26 +92,19 @@ function AccountSection(p: {provider: Provider; account: AccountStatus; bridgeOn
 
   return (
     <>
-      <ListSection
-        title={name()}
-        foot={
-          <Show when={error()} fallback={p.provider.about}>
-            <span class="dk-error">{error()}</span>
-          </Show>
-        }
-      >
-        <StatusCell account={p.account} name={name()} tile={p.provider.tile()} />
-        <Cell action disabled={busy() || !p.bridgeOnline} onClick={() => setConnecting(true)}>
-          {!p.bridgeOnline ? 'Install the bridge first' : p.account.status === 'ok' ? `Reconnect ${name()}…` : `Connect ${name()}…`}
+      <ListSection title={name} foot={error ? <span className="dk-error">{error}</span> : p.provider.about}>
+        <StatusCell account={p.account} name={name} tile={p.provider.tile()} />
+        <Cell action disabled={busy || !p.bridgeOnline} onClick={() => setConnecting(true)}>
+          {!p.bridgeOnline ? 'Install the bridge first' : p.account.status === 'ok' ? `Reconnect ${name}…` : `Connect ${name}…`}
         </Cell>
-        <Show when={p.account.status !== 'unlinked'}>
-          <Cell danger disabled={busy()} onClick={disconnect}>
-            Disconnect {name()}
+        {p.account.status !== 'unlinked' && (
+          <Cell danger disabled={busy} onClick={disconnect}>
+            Disconnect {name}
           </Cell>
-        </Show>
+        )}
       </ListSection>
       <ConnectSheet
-        open={connecting()}
+        open={connecting}
         vendor={p.provider}
         fallback={p.browser ? {label: 'Sign in with your browser instead', run: startBrowser} : undefined}
         onClose={() => {
@@ -124,17 +112,15 @@ function AccountSection(p: {provider: Provider; account: AccountStatus; bridgeOn
           p.onChange();
         }}
       />
-      <Show when={browserUrl()}>
-        {u => (
-          <SimplisafeBrowserSignIn
-            url={u()}
-            onClose={() => {
-              setBrowserUrl(null);
-              p.onChange();
-            }}
-          />
-        )}
-      </Show>
+      {browserUrl && (
+        <SimplisafeBrowserSignIn
+          url={browserUrl}
+          onClose={() => {
+            setBrowserUrl(null);
+            p.onChange();
+          }}
+        />
+      )}
     </>
   );
 }

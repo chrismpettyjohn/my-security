@@ -1,10 +1,10 @@
 import {api} from './api';
-import {onRealtime} from './realtime';
-import {createResource} from 'solid-js';
+import {useRealtime} from './realtime';
 import type {Status} from '@security/shared';
+import {useResource} from '@ex-operato/design-kit';
 
-export function createStatus() {
-  const [status, {refetch}] = createResource(() => api<Status>('/status'));
-  onRealtime('status', () => void refetch());
-  return [status, refetch] as const;
+export function useStatus() {
+  const status = useResource(() => api<Status>('/status'));
+  useRealtime('status', () => void status.refetch());
+  return status;
 }

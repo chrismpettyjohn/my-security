@@ -1,4 +1,3 @@
-import {For, Show} from 'solid-js';
 import {Glyph, TILE} from './icons';
 import type {TimelineEntry} from '@security/shared';
 import {clock, dayLabel, duration} from '../lib/format';
@@ -45,7 +44,7 @@ function Entry(p: {entry: TimelineEntry}) {
           lead={<IconTile color={e.ok ? TILE.sync : TILE.alert}>{e.ok ? Glyph.sync() : Glyph.alert()}</IconTile>}
           title={`${e.ok ? (e.action === 'arm' ? 'Armed' : 'Disarmed') : `Failed to ${e.action}`} ${e.systemName}`}
           detail={
-            <span class={e.ok ? undefined : 'tl-error'}>
+            <span className={e.ok ? undefined : 'tl-error'}>
               {e.manual ? 'from MySecurity' : 'by sync'} · {e.latencyMs} ms{e.error ? ` · ${e.error}` : ''}
             </span>
           }
@@ -59,10 +58,12 @@ function Entry(p: {entry: TimelineEntry}) {
           title={CAUSE_LABEL[e.mismatch.cause]}
           detail={
             <>
-              <Show when={e.mismatch.networks.length}>
-                {e.mismatch.networks.map(n => `${n.name} ${stateLabel(n.actual).toLowerCase()}`).join(', ')}
-                {e.mismatch.expected ? `, expected ${stateLabel(e.mismatch.expected).toLowerCase()}` : ''} ·{' '}
-              </Show>
+              {!!e.mismatch.networks.length && (
+                <>
+                  {e.mismatch.networks.map(n => `${n.name} ${stateLabel(n.actual).toLowerCase()}`).join(', ')}
+                  {e.mismatch.expected ? `, expected ${stateLabel(e.mismatch.expected).toLowerCase()}` : ''} ·{' '}
+                </>
+              )}
               {e.mismatch.resolvedAt
                 ? `lasted ${duration(e.mismatch.openedAt, e.mismatch.resolvedAt)}`
                 : `ongoing for ${duration(e.mismatch.openedAt, null)}`}
@@ -75,22 +76,21 @@ function Entry(p: {entry: TimelineEntry}) {
 }
 
 export function Timeline(p: {entries: TimelineEntry[]; empty?: string}) {
+  if (!p.entries.length)
+    return (
+      <ListSection>
+        <Cell detail={p.empty ?? 'Nothing recorded yet.'} />
+      </ListSection>
+    );
   return (
-    <Show
-      when={p.entries.length}
-      fallback={
-        <ListSection>
-          <Cell detail={p.empty ?? 'Nothing recorded yet.'} />
+    <>
+      {groupByDay(p.entries).map(day => (
+        <ListSection key={day.label} title={day.label}>
+          {day.entries.map((e, i) => (
+            <Entry key={i} entry={e} />
+          ))}
         </ListSection>
-      }
-    >
-      <For each={groupByDay(p.entries)}>
-        {day => (
-          <ListSection title={day.label}>
-            <For each={day.entries}>{e => <Entry entry={e} />}</For>
-          </ListSection>
-        )}
-      </For>
-    </Show>
+      ))}
+    </>
   );
 }

@@ -1,7 +1,7 @@
-import {token} from './api';
 import {API_URL} from '../config';
+import {token, useAuth} from './api';
+import {useEffect, useRef} from 'react';
 import {REALTIME_PATH, type RealtimeEvent} from '@security/shared';
-import {createEffect, createRoot, getOwner, onCleanup} from 'solid-js';
 
 type Listener = (event: RealtimeEvent) => void;
 
@@ -47,22 +47,26 @@ function connect(jwt: string): () => void {
 }
 
 export function startRealtime() {
-  createRoot(() =>
-    createEffect(() => {
-      const jwt = token();
-      if (!jwt) return;
-      onCleanup(connect(jwt));
-    }),
-  );
+  let stop: (() => void) | undefined;
+  const follow = (jwt: string | null) => {
+    stop?.();
+    stop = jwt ? connect(jwt) : undefined;
+  };
+  follow(token());
+  useAuth.subscribe((s, prev) => s.token !== prev.token && follow(s.token));
 }
 
 export function onRealtime(type: string, listener: Listener): () => void {
   let set = listeners.get(type);
   if (!set) listeners.set(type, (set = new Set()));
   set.add(listener);
-  const off = () => void set!.delete(listener);
-  if (getOwner()) onCleanup(off);
-  return off;
+  return () => void set!.delete(listener);
+}
+
+export function useRealtime(type: string, listener: Listener) {
+  const ref = useRef(listener);
+  ref.current = listener;
+  useEffect(() => onRealtime(type, e => ref.current(e)), [type]);
 }
 
 export function nextRealtime(type: string, match: (e: RealtimeEvent) => boolean, ms: number): Promise<void> {

@@ -1,19 +1,19 @@
+import {useSearchParams} from 'wouter';
 import {startSignIn} from '../lib/signin';
-import {useSearchParams} from '@solidjs/router';
-import {AuthCard, Button, createAction} from '@ex-operato/design-kit';
+import {AuthCard, Button, useAction} from '@ex-operato/design-kit';
 
 export default function Login() {
-  const [params] = useSearchParams<{error?: string}>();
-  const {busy, error, run} = createAction();
+  const [params] = useSearchParams();
+  const {busy, error, run} = useAction();
 
   return (
     <AuthCard
       logo={<img src="/logo.svg" alt="MySecurity" />}
       title="MySecurity"
       lede="Sign in to see your SimpliSafe and Blink history."
-      error={error() || params.error}
+      error={error || params.get('error')}
     >
-      <Button block class="discord" disabled={busy()} onClick={() => void run(startSignIn)}>
+      <Button block className="discord" disabled={busy} onClick={() => void run(startSignIn)}>
         Continue with Discord
       </Button>
     </AuthCard>
