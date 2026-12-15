@@ -1,14 +1,13 @@
 import '@ex-operato/design-kit/styles.css';
 import './styles.css';
 import Login from './pages/Login';
+import {client} from './lib/client';
 import History from './pages/History';
 import Settings from './pages/Settings';
 import Dashboard from './pages/Dashboard';
 import {Layout} from './components/Layout';
 import {StrictMode, useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
-import {startRealtime} from './lib/realtime';
-import {watchUnread} from './lib/notifications';
 import AuthCallback from './pages/AuthCallback';
 import Notifications from './pages/Notifications';
 import {interceptLinks} from '@ex-operato/design-kit';
@@ -20,8 +19,7 @@ function Links() {
   return null;
 }
 
-startRealtime();
-watchUnread();
+client.start();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

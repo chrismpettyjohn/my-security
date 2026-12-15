@@ -1,4 +1,4 @@
-import {api} from '../lib/api';
+import {api} from '../lib/client';
 import {useStatus} from '../lib/status';
 import {BridgeSection} from '../components/BridgeSection';
 import {NotificationSection} from '../components/NotificationSection';

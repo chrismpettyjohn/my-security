@@ -1,5 +1,4 @@
-import {api} from './api';
-import {useRealtime} from './realtime';
+import {api, useRealtime} from './client';
 import type {Status} from '@security/shared';
 import {useResource} from '@ex-operato/design-kit';
 

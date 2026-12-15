@@ -1,8 +1,7 @@
-import {useAuth} from '../lib/api';
 import {UserMenu} from './UserMenu';
 import {Link, Redirect} from 'wouter';
-import {reconnectDiscord} from '../lib/signin';
 import {useEffect, type ReactNode} from 'react';
+import {useAuth, reconnectDiscord} from '../lib/client';
 import {Brand, Container, Navbar} from '@ex-operato/design-kit';
 
 export function Layout(props: {children: ReactNode}) {

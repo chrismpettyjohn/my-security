@@ -1,7 +1,7 @@
 import {Link} from 'wouter';
-import {runCommand} from '../lib/api';
 import {useStatus} from '../lib/status';
 import {useEffect, useState} from 'react';
+import {runCommand} from '../lib/commands';
 import {ago, duration} from '../lib/format';
 import {CAUSE_LABEL, stateLabel, stateTone} from '../lib/labels';
 import type {PendingCommand, Status, SystemView} from '@security/shared';
@@ -88,9 +88,7 @@ export default function Dashboard() {
   const toggling = (sys: SystemView) => target !== null && isOn(sys) !== target && (sys.kind === 'simplisafe' ? sys.id === primary?.id : syncOn);
   const settled = target !== null && [...simplisafe, ...networks].every(s => !toggling(s));
 
-  useEffect(() => {
-    if (settled) setTarget(null);
-  }, [settled]);
+  if (settled) setTarget(null);
   useEffect(() => {
     if (target === null) return;
     const giveUp = setTimeout(() => setTarget(null), TOGGLE_TIMEOUT_MS);

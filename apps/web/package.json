@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@ex-operato/api-kit": "^0.3.0",
     "@ex-operato/design-kit": "^0.2.0",
     "@security/shared": "workspace:*",
     "react": "^19.3.1",

@@ -1,7 +1,7 @@
-import {api} from '../lib/api';
-import {useEffect, useState} from 'react';
+import {api} from '../lib/client';
 import {Timeline} from '../components/Timeline';
 import type {HistoryPage, TimelineEntry} from '@security/shared';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {Button, PageHead, Segmented, useAction} from '@ex-operato/design-kit';
 
 const FILTERS = ['all', 'state', 'action', 'mismatch'] as const;
@@ -16,17 +16,22 @@ export default function History() {
   const [next, setNext] = useState<string | null>(null);
   const {busy, error, run} = useAction();
 
-  const load = (reset: boolean) =>
+  const latest = useRef(0);
+
+  const load = (f: Filter, before: string | null) =>
     run(async () => {
+      const mine = ++latest.current;
       const q = new URLSearchParams({limit: String(PAGE)});
-      if (filter !== 'all') q.set('type', filter);
-      if (!reset && next) q.set('before', next);
+      if (f !== 'all') q.set('type', f);
+      if (before) q.set('before', before);
       const page = await api<HistoryPage>(`/history?${q}`);
-      setEntries(prev => (reset ? page.entries : [...prev, ...page.entries]));
+      if (mine !== latest.current) return;
+      setEntries(prev => (before ? [...prev, ...page.entries] : page.entries));
       setNext(page.nextBefore);
     });
 
-  useEffect(() => void load(true), [filter]);
+  const reload = useEffectEvent((f: Filter) => void load(f, null));
+  useEffect(() => reload(filter), [filter]);
 
   return (
     <div>
@@ -35,7 +40,7 @@ export default function History() {
       {error && <p className="dk-error">{error}</p>}
       <Timeline entries={entries} empty={busy ? 'Loading…' : 'Nothing recorded yet.'} />
       {next && (
-        <Button variant="gray" className="more-btn" disabled={busy} onClick={() => void load(false)}>
+        <Button variant="gray" className="more-btn" disabled={busy} onClick={() => void load(filter, next)}>
           {busy ? 'Loading…' : 'Load more'}
         </Button>
       )}

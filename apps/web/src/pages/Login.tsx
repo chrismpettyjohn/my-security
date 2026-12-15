@@ -1,5 +1,5 @@
 import {useSearchParams} from 'wouter';
-import {startSignIn} from '../lib/signin';
+import {startSignIn} from '../lib/client';
 import {AuthCard, Button, useAction} from '@ex-operato/design-kit';
 
 export default function Login() {

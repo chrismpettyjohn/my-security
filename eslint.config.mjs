@@ -1,5 +1,6 @@
 import gts from 'gts';
 import tseslint from 'typescript-eslint';
+import reactHooks from 'eslint-plugin-react-hooks';
 import perfectionist from 'eslint-plugin-perfectionist';
 import unusedImports from 'eslint-plugin-unused-imports';
 
@@ -30,6 +31,7 @@ export default tseslint.config(
       },
     },
   },
+  {...reactHooks.configs.flat['recommended-latest'], files: ['apps/web/**/*.{ts,tsx}']},
   {
     files: ['**/*.cjs'],
     languageOptions: {sourceType: 'commonjs', globals: {__dirname: 'readonly', process: 'readonly', require: 'readonly', module: 'writable'}},

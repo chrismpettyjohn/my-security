@@ -1,6 +1,7 @@
-import {api, runCommand} from '../lib/api';
+import {api} from '../lib/client';
+import {runCommand} from '../lib/commands';
 import {errorMessage} from '@security/shared';
-import {useEffect, useRef, useState, type FormEvent} from 'react';
+import {useRef, useState, type FormEvent} from 'react';
 import {Cell, formValue, ListSection, Sheet} from '@ex-operato/design-kit';
 
 type Phase = 'form' | 'signing_in' | 'code' | 'verifying' | 'success' | 'failure';
@@ -72,12 +73,14 @@ export function ConnectSheet(p: {open: boolean; onClose: () => void; vendor: Ven
   const loginForm = useRef<HTMLFormElement>(null);
   const codeForm = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
-    if (!p.open) return;
-    attempt.current++;
-    setPhase('form');
-    setError('');
-  }, [p.open]);
+  const [wasOpen, setWasOpen] = useState(p.open);
+  if (wasOpen !== p.open) {
+    setWasOpen(p.open);
+    if (p.open) {
+      setPhase('form');
+      setError('');
+    }
+  }
 
   const locked = phase !== 'form' && phase !== 'success';
 
@@ -111,9 +114,9 @@ export function ConnectSheet(p: {open: boolean; onClose: () => void; vendor: Ven
   };
 
   const close = async () => {
-    if (!locked) return p.onClose();
-    if (phase !== 'failure' && !confirm(`Stop connecting? ${name} will be disconnected.`)) return;
+    if (locked && phase !== 'failure' && !confirm(`Stop connecting? ${name} will be disconnected.`)) return;
     attempt.current++;
+    if (!locked) return p.onClose();
     await api(p.vendor.path, {method: 'DELETE'}).catch(() => undefined);
     p.onClose();
   };

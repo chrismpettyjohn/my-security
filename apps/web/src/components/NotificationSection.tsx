@@ -1,7 +1,5 @@
-import {api} from '../lib/api';
 import {Glyph, TILE} from './icons';
-import {startSignIn} from '../lib/signin';
-import {refetchUnread} from '../lib/notifications';
+import {api, startSignIn, refetchUnread} from '../lib/client';
 import type {DiscordNotificationSettings} from '@security/shared';
 import {Cell, IconTile, ListSection, Row, useAction, useResource} from '@ex-operato/design-kit';
 

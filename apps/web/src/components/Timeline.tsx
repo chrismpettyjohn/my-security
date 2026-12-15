@@ -86,8 +86,8 @@ export function Timeline(p: {entries: TimelineEntry[]; empty?: string}) {
     <>
       {groupByDay(p.entries).map(day => (
         <ListSection key={day.label} title={day.label}>
-          {day.entries.map((e, i) => (
-            <Entry key={i} entry={e} />
+          {day.entries.map(e => (
+            <Entry key={`${e.type}:${e.id}`} entry={e} />
           ))}
         </ListSection>
       ))}

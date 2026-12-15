@@ -1,7 +1,8 @@
 import {ago} from '../lib/format';
+import {api} from '../lib/client';
 import {Glyph, TILE} from './icons';
 import {LINK_LABEL} from '../lib/labels';
-import {api, runCommand} from '../lib/api';
+import {runCommand} from '../lib/commands';
 import {useState, type ReactNode} from 'react';
 import type {AccountStatus} from '@security/shared';
 import {ConnectSheet, type Vendor} from './ConnectSheet';

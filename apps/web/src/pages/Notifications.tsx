@@ -1,8 +1,7 @@
 import {ago} from '../lib/format';
 import {useLocation} from 'wouter';
-import {useRealtime} from '../lib/realtime';
 import type {UserNotification} from '@security/shared';
-import {fetchInbox, markAllRead, markRead} from '../lib/notifications';
+import {useRealtime, fetchInbox, markAllRead, markRead} from '../lib/client';
 import {Button, Cell, Icon, IconButton, ListSection, PageHead, useAction, useResource} from '@ex-operato/design-kit';
 
 export default function Notifications() {
