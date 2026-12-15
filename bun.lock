@@ -42,7 +42,7 @@
       "name": "web",
       "dependencies": {
         "@ex-operato/api-kit": "^0.3.0",
-        "@ex-operato/design-kit": "^0.2.0",
+        "@ex-operato/design-kit": "^0.2.1",
         "@security/shared": "workspace:*",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -206,7 +206,7 @@
 
     "@ex-operato/bridge-kit": ["@ex-operato/bridge-kit@0.2.0", "", { "dependencies": { "aedes": "^1.2.0", "mqtt": "^5.17.0", "ws": "^8.23.1" } }, "sha512-lHGzP2RL1tdWdW9oUAVnmfqgWVsiFIqXQXWj+3z4gvwOjuCEW5Q7v6MwLelq5xgCxevoedRpEpfmGF9ITRYS8Q=="],
 
-    "@ex-operato/design-kit": ["@ex-operato/design-kit@0.2.0", "", { "dependencies": { "zustand": "^5.0.0" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" } }, "sha512-z2xrtecXgzJXxWTwrQ9ED+R1mIqWwDOCAX0/oojW0Vj4G5skyNZTFzHrcUWeUqSYwJ1VUjKjjA1SsX3zo2G2tw=="],
+    "@ex-operato/design-kit": ["@ex-operato/design-kit@0.2.1", "", { "dependencies": { "zustand": "^5.0.0" }, "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" } }, "sha512-/mgg0HfSRuo1nxpkGyQfzzOtbi9wMl2LNPEHYuikRzRZ97THZxNyRVWkTjhmcuSDodeL+m6873FhhZZHk5dV/A=="],
 
     "@humanfs/core": ["@humanfs/core@0.19.2", "", { "dependencies": { "@humanfs/types": "^0.15.0" } }, "sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA=="],
 
