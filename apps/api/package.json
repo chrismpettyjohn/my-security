@@ -12,7 +12,7 @@
     "db:revert": "bun src/db/revert.cli.ts"
   },
   "dependencies": {
-    "@ex-operato/api-kit": "file:/private/tmp/claude-501/s/643889442855/scratchpad/ex-operato-api-kit-1.0.0-r2.tgz",
+    "@ex-operato/api-kit": "^1.0.0",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",

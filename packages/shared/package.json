@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ex-operato/api-kit": "file:/private/tmp/claude-501/s/643889442855/scratchpad/ex-operato-api-kit-1.0.0-r2.tgz",
+    "@ex-operato/api-kit": "^1.0.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
