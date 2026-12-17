@@ -5,9 +5,10 @@ import {DriftService} from '../drift/drift.service';
 import {FamilyService} from '../family/family.service';
 import {decryptSecret, encryptSecret} from '../common/crypto.util';
 import {CommandService, commandTarget} from '../command/command.service';
-import {accountErrorAlert, alarmAlert} from '../notification/notification.messages';
+import {accountErrorAlert, securityAlert} from '../notification/notification.messages';
 import {blinkAccounts, commands, simplisafeAccounts, stateEvents, syncActions, systems, users} from '../db/schema';
 import type {
+  SimplisafeState,
   BlinkCredentials,
   BridgeAction,
   BridgeSyncInput,
@@ -107,10 +108,22 @@ export class SyncService {
     }
     for (const s of report.systems) {
       const row = rows.find(r => r.externalId === s.id)!;
-      if (s.state === 'alarm' && row.currentState !== 'alarm') void this.family.notifyHome(userId, alarmAlert(row.name));
+      if (await this.isNewSecurityState(row, s.state)) void this.family.notifyHome(userId, home => securityAlert(s.state, home));
       changed = (await this.transition(userId, row, s.state, now, () => this.simplisafeSource(userId, row, s.state, now))) || changed;
     }
     return changed;
+  }
+
+  private async isNewSecurityState(row: SystemRow, state: SimplisafeState): Promise<boolean> {
+    if (row.currentState === state || row.currentState === null || state === 'unknown') return false;
+    if (row.currentState !== 'unknown') return true;
+    const [lastKnown] = await this.db
+      .select({state: stateEvents.toState})
+      .from(stateEvents)
+      .where(and(eq(stateEvents.systemId, row.id), ne(stateEvents.toState, 'unknown')))
+      .orderBy(desc(stateEvents.at))
+      .limit(1);
+    return lastKnown?.state !== state;
   }
 
   private async recordBlink(userId: string, input: BridgeSyncInput, now: Date): Promise<boolean> {

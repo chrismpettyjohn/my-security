@@ -1,4 +1,4 @@
-import type {AppNotification, MismatchCause} from '@security/shared';
+import type {AppNotification, MismatchCause, SimplisafeState} from '@security/shared';
 
 const CAUSE: Record<MismatchCause, string> = {
   sync_failed: 'Blink rejected the change',
@@ -26,11 +26,20 @@ export const bridgeOfflineAlert = (since: Date): AppNotification => ({
   url: '/settings',
 });
 
-export const alarmAlert = (systemName: string): AppNotification => ({
-  title: 'SimpliSafe alarm',
-  body: `${systemName} is in alarm.`,
-  url: '/history',
-});
+export const securityAlert = (state: SimplisafeState, home: string): AppNotification | null => {
+  switch (state) {
+    case 'away':
+      return {title: `${home} is armed`, body: 'SimpliSafe is set to Away.', url: '/'};
+    case 'home':
+      return {title: `${home} is armed`, body: 'SimpliSafe is set to Home.', url: '/'};
+    case 'off':
+      return {title: `${home} is disarmed`, body: 'SimpliSafe is off.', url: '/'};
+    case 'alarm':
+      return {title: `Alarm at ${home}`, body: 'SimpliSafe’s alarm is going off. Check your cameras.', url: '/history'};
+    default:
+      return null;
+  }
+};
 
 export const accountErrorAlert = (vendor: 'SimpliSafe' | 'Blink', error: string | null | undefined): AppNotification => ({
   title: `${vendor} needs attention`,

@@ -3,8 +3,8 @@ import {DB, type Db} from '../db/db.module';
 import {createHash, randomBytes} from 'node:crypto';
 import {and, asc, eq, gt, isNull} from 'drizzle-orm';
 import {familyInvites, familyMembers, users} from '../db/schema';
+import {errorMessage, NotificationService, RealtimeService, type AppNotification} from '@ex-operato/api-kit';
 import {BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException} from '@nestjs/common';
-import {avatarUrl, errorMessage, NotificationService, RealtimeService, type AppNotification} from '@ex-operato/api-kit';
 import {
   HOME_ROLE_RANK,
   type CreatedInvite,
@@ -61,16 +61,19 @@ export class FamilyService {
     return [ownerId, ...rows.map(r => r.userId)];
   }
 
-  async notifyHome(ownerId: string, n: AppNotification) {
+  async notifyHome(ownerId: string, alert: AppNotification | ((home: string) => AppNotification | null)) {
     try {
       const [ids, [owner], memberElsewhere] = await Promise.all([
         this.audience(ownerId),
         this.db.select({displayName: users.displayName}).from(users).where(eq(users.id, ownerId)),
         this.db.select({userId: familyMembers.userId}).from(familyMembers).where(eq(familyMembers.userId, ownerId)).limit(1),
       ]);
+      const homeNamed = typeof alert === 'function';
+      const n = homeNamed ? alert(homeName(owner?.displayName ?? 'Your')) : alert;
+      if (!n) return;
       const sep = n.url?.includes('?') ? '&' : '?';
       const url = n.url ? `${n.url}${sep}home=${ownerId}` : n.url;
-      const named = owner ? {...n, title: `${n.title} · ${homeName(owner.displayName)}`, url} : {...n, url};
+      const named = owner && !homeNamed ? {...n, title: `${n.title} · ${homeName(owner.displayName)}`, url} : {...n, url};
       const results = await Promise.allSettled(
         ids.map(id => this.notifications.notify(id, id !== ownerId || memberElsewhere.length ? named : {...n, url})),
       );
@@ -100,8 +103,8 @@ export class FamilyService {
     if (!owner) throw new NotFoundException();
     return {
       members: [
-        {userId: owner.id, displayName: owner.displayName, avatarUrl: avatarUrl(owner.discordId, owner.avatar), role: 'owner'},
-        ...members.map(({m, u}) => ({userId: u.id, displayName: u.displayName, avatarUrl: avatarUrl(u.discordId, u.avatar), role: m.role})),
+        {userId: owner.id, displayName: owner.displayName, role: 'owner'},
+        ...members.map(({m, u}) => ({userId: u.id, displayName: u.displayName, role: m.role})),
       ],
       invites: invites.map(i => ({id: i.id, role: i.role, expiresAt: i.expiresAt.toISOString(), createdAt: i.createdAt.toISOString()})),
     };
