@@ -1,8 +1,18 @@
 import {FamilyService} from './family.service';
-import {UserId, ZodBody} from '@ex-operato/api-kit';
 import {CurrentHomeRole, Home, HomeId} from './home.guard';
-import {Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post} from '@nestjs/common';
-import {HomeNameInput, InviteInput, JoinInput, MemberPatchInput, type FamilyView, type HomeRole, type HomeSummary} from '@security/shared';
+import {Public, UserId, ZodBody} from '@ex-operato/api-kit';
+import {BadRequestException, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post} from '@nestjs/common';
+import {
+  HomeNameInput,
+  InviteInput,
+  InviteToken,
+  JoinInput,
+  MemberPatchInput,
+  type FamilyView,
+  type HomeRole,
+  type HomeSummary,
+  type InvitePreview,
+} from '@security/shared';
 
 @Controller()
 export class FamilyController {
@@ -28,7 +38,7 @@ export class FamilyController {
   @Home('admin')
   @Post('family/invites')
   invite(@HomeId() home: string, @UserId() u: string, @ZodBody(InviteInput) body: InviteInput) {
-    return this.family.createInvite(home, u, body.role);
+    return this.family.createInvite(home, u, body.email, body.role);
   }
 
   @Home('admin')
@@ -36,6 +46,14 @@ export class FamilyController {
   async revoke(@HomeId() home: string, @Param('id', ParseUUIDPipe) id: string) {
     await this.family.revokeInvite(home, id);
     return {ok: true};
+  }
+
+  @Public()
+  @Get('family/invites/preview/:token')
+  preview(@Param('token') token: string): Promise<InvitePreview> {
+    const parsed = InviteToken.safeParse(token);
+    if (!parsed.success) throw new BadRequestException('That invite link is not valid');
+    return this.family.preview(parsed.data);
   }
 
   @Post('family/join')

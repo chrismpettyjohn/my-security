@@ -1,10 +1,13 @@
 import {useLocation} from 'wouter';
+import {pendingInvite} from '../lib/invite';
 import {INSTALL_GATE_DISABLED} from '../config';
 import {useEffect, useState, type ReactNode} from 'react';
 import {installPlatform, isStandalone, useInstallPrompt} from '../lib/client';
 import {AuthCard, Button, CopyCell, ListSection} from '@ex-operato/design-kit';
 
 const OPEN_PATHS = ['/reset-password'];
+const INVITE_PATHS = ['/register', '/login', '/forgot-password'];
+const isOpen = (path: string) => OPEN_PATHS.includes(path) || path.startsWith('/join/') || (!!pendingInvite.get() && INVITE_PATHS.includes(path));
 
 function useStandalone() {
   const [standalone, setStandalone] = useState(isStandalone);
@@ -104,7 +107,7 @@ function Instructions() {
 export function InstallGate(p: {children: ReactNode}) {
   const [path] = useLocation();
   const standalone = useStandalone();
-  if (standalone || INSTALL_GATE_DISABLED || OPEN_PATHS.includes(path)) return p.children;
+  if (standalone || INSTALL_GATE_DISABLED || isOpen(path)) return p.children;
 
   return (
     <AuthCard

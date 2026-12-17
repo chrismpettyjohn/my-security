@@ -45,7 +45,7 @@ function Working(p: {title: string; detail: string}) {
   );
 }
 
-function Outcome(p: {ok: boolean; title: string; detail: string}) {
+export function Outcome(p: {ok: boolean; title: string; detail: string}) {
   return (
     <div className={`connect-status ${p.ok ? 'ok' : 'bad'}`}>
       <svg className="connect-mark" viewBox="0 0 52 52" aria-hidden="true">

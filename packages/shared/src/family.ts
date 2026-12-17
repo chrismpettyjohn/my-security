@@ -21,6 +21,7 @@ export interface FamilyMember {
 
 export interface FamilyInvite {
   id: string;
+  email: string;
   role: FamilyRole;
   expiresAt: string;
   createdAt: string;
@@ -33,23 +34,33 @@ export interface FamilyView {
 
 export interface CreatedInvite {
   id: string;
-  url: string;
+  email: string;
   expiresAt: string;
+}
+
+export interface InvitePreview {
+  homeName: string;
+  invitedBy: string;
+  email: string;
+  role: FamilyRole;
 }
 
 export interface JoinedHome {
   ownerId: string;
 }
 
-export const InviteInput = z.object({role: FamilyRole});
+export const InviteInput = z.object({
+  email: z.string().trim().toLowerCase().email('Enter their email address').max(254),
+  role: FamilyRole,
+});
 export type InviteInput = z.infer<typeof InviteInput>;
 
-export const JoinInput = z.object({
-  token: z
-    .string()
-    .trim()
-    .regex(/^[\w-]{20,100}$/, 'That invite link is not valid'),
-});
+export const InviteToken = z
+  .string()
+  .trim()
+  .regex(/^[\w-]{20,100}$/, 'That invite link is not valid');
+
+export const JoinInput = z.object({token: InviteToken});
 export type JoinInput = z.infer<typeof JoinInput>;
 
 export const HOME_NAME_MAX = 60;

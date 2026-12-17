@@ -1,12 +1,12 @@
 import {useState} from 'react';
-import {afterSignInPath} from '../lib/invite';
+import {setCurrentHome} from '../lib/home';
 import {AuthForm} from '../components/AuthForm';
-import {api, register, useAuth} from '../lib/client';
 import {Link, Redirect, useLocation} from 'wouter';
-import {Button, Field, useAction} from '@ex-operato/design-kit';
-import {HOME_NAME_MAX, PASSWORD_MIN, type HomeNameInput} from '@security/shared';
+import {api, register, useAuth} from '../lib/client';
+import {afterSignInPath, pendingInvite} from '../lib/invite';
+import {Button, Field, useAction, useResource} from '@ex-operato/design-kit';
+import {HOME_NAME_MAX, PASSWORD_MIN, type HomeNameInput, type InvitePreview, type JoinedHome} from '@security/shared';
 
-const STEPS = 3;
 type Step = 1 | 2 | 3;
 
 const TITLES: Record<Step, string> = {
@@ -25,12 +25,19 @@ export default function Register() {
   const [, nav] = useLocation();
   const signedIn = useAuth(s => !!s.token);
   const {busy, error, run} = useAction();
+  const [inviteToken] = useState(pendingInvite.get);
+  const invite = useResource(inviteToken, t => api<InvitePreview>(`/family/invites/preview/${encodeURIComponent(t)}`));
+  const steps = inviteToken ? 2 : 3;
   const [step, setStep] = useState<Step>(1);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [typedEmail, setEmail] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [family, setFamily] = useState('');
+  const email = typedEmail ?? invite.data?.email ?? '';
   if (signedIn && !busy) return <Redirect to={afterSignInPath()} replace />;
+
+  const home = invite.data?.homeName;
+  const lede = step === 1 && home ? `This is how ${home} will see you.` : LEDES[step];
 
   const next = () => {
     if (step === 2 && !family) setFamily(`${name.trim()}'s Family`.slice(0, HOME_NAME_MAX));
@@ -44,6 +51,12 @@ export default function Register() {
       } catch (e) {
         setStep(2); // almost always the email or password
         throw e;
+      }
+      if (inviteToken) {
+        const {ownerId} = await api<JoinedHome>('/family/join', {body: {token: inviteToken}});
+        pendingInvite.clear();
+        setCurrentHome(ownerId);
+        return nav('/', {replace: true});
       }
       const body: HomeNameInput = {name: family.trim()};
       await api('/home/name', {method: 'PATCH', body});
@@ -62,14 +75,14 @@ export default function Register() {
       title={TITLES[step]}
       lede={
         <>
-          <StepDots step={step} />
-          {LEDES[step]}
+          <StepDots step={step} steps={steps} />
+          {lede}
         </>
       }
       error={error}
       busy={busy}
-      submit={step < STEPS ? 'Next' : 'Create Account'}
-      onSubmit={step < STEPS ? next : finish}
+      submit={step < steps ? 'Next' : inviteToken ? 'Create Account and Join' : 'Create Account'}
+      onSubmit={step < steps ? next : finish}
       secondary={
         step === 1 ? (
           <Link href="/login" className="dk-btn secondary block">
@@ -131,10 +144,10 @@ export default function Register() {
   );
 }
 
-function StepDots({step}: {step: Step}) {
+function StepDots({step, steps}: {step: Step; steps: number}) {
   return (
-    <span className="auth-steps" role="img" aria-label={`Step ${step} of ${STEPS}`}>
-      {Array.from({length: STEPS}, (_, i) => (
+    <span className="auth-steps" role="img" aria-label={`Step ${step} of ${steps}`}>
+      {Array.from({length: steps}, (_, i) => (
         <span key={i} className={i + 1 <= step ? 'on' : undefined} />
       ))}
     </span>

@@ -1,10 +1,11 @@
-import {useState} from 'react';
 import {useLocation} from 'wouter';
 import {Glyph, TILE} from './icons';
+import {Outcome} from './ConnectSheet';
+import {useState, type FormEvent} from 'react';
 import {useAuth, useRealtime} from '../lib/client';
 import {homeApi, setCurrentHome, useCurrentHome, useHomeKey} from '../lib/home';
 import {HOME_ROLE_RANK, type CreatedInvite, type FamilyMember, type FamilyRole, type FamilyView, type HomeRole} from '@security/shared';
-import {Avatar, Button, Cell, CopyCell, IconTile, ListSection, Row, Segmented, Sheet, useAction, useResource} from '@ex-operato/design-kit';
+import {Avatar, Button, Cell, Field, IconTile, ListSection, Row, Segmented, Sheet, useAction, useResource} from '@ex-operato/design-kit';
 
 const ROLE_LABEL: Record<HomeRole, string> = {owner: 'Owner', admin: 'Admin', member: 'Member'};
 const ROLE_OPTIONS = (['member', 'admin'] as const).map(value => ({value, label: ROLE_LABEL[value]}));
@@ -101,8 +102,8 @@ export function FamilySection(p: {role: HomeRole}) {
         {f?.invites.map(i => (
           <Cell
             key={i.id}
-            title={`Pending invite · ${ROLE_LABEL[i.role]}`}
-            detail={`Expires at ${new Date(i.expiresAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}`}
+            title={i.email || 'Pending invite'}
+            detail={`Invited · ${ROLE_LABEL[i.role]} · expires ${new Date(i.expiresAt).toLocaleDateString([], {month: 'short', day: 'numeric'})}`}
             trailing={
               <Button variant="gray" size="sm" disabled={busy} onClick={() => revoke(i.id)}>
                 Revoke
@@ -136,24 +137,55 @@ export function FamilySection(p: {role: HomeRole}) {
 
 function InviteSheet(p: {onClose: () => void}) {
   const [role, setRole] = useState<FamilyRole>('member');
-  const [created, setCreated] = useState<CreatedInvite | null>(null);
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState<CreatedInvite | null>(null);
   const {busy, error, run} = useAction();
 
-  const create = () => run(async () => setCreated(await homeApi<CreatedInvite>('/family/invites', {body: {role}})));
+  const send = (e: FormEvent) => {
+    e.preventDefault();
+    void run(async () => setSent(await homeApi<CreatedInvite>('/family/invites', {body: {email: email.trim(), role}})));
+  };
+  const another = () => {
+    setSent(null);
+    setEmail('');
+  };
 
   return (
     <Sheet open title="Invite to Family" onClose={p.onClose}>
-      {created ? (
-        <ListSection foot={'Send this link to the person you’re inviting. It works once and expires in an hour.'}>
-          <CopyCell label={`Invite as ${ROLE_LABEL[role]}`} value={created.url} />
-        </ListSection>
+      {sent ? (
+        <div className="invite-sent">
+          <Outcome
+            ok
+            title={`Invite sent to ${sent.email}`}
+            detail={`They’ll join as ${ROLE_LABEL[role].toLowerCase()} once they accept. The invite expires in 7 days.`}
+          />
+          <Button block onClick={p.onClose}>
+            Done
+          </Button>
+          <Button block variant="secondary" onClick={another}>
+            Invite Someone Else
+          </Button>
+        </div>
       ) : (
-        <ListSection foot={error ? <span className="dk-error">{error}</span> : ROLE_HELP[role]}>
-          <Cell title="Role" trailing={<Segmented label="Role" value={role} options={ROLE_OPTIONS} onChange={setRole} />} />
-          <Cell action disabled={busy} onClick={create}>
-            Create Invite Link
-          </Cell>
-        </ListSection>
+        <form className="invite-form" onSubmit={send}>
+          <Field
+            label="Their email"
+            name="email"
+            type="email"
+            autoComplete="off"
+            inputMode="email"
+            required
+            autoFocus
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+          />
+          <ListSection foot={error ? <span className="dk-error">{error}</span> : ROLE_HELP[role]}>
+            <Cell title="Role" trailing={<Segmented label="Role" value={role} options={ROLE_OPTIONS} onChange={setRole} />} />
+          </ListSection>
+          <Button block type="submit" disabled={busy}>
+            {busy ? 'Sending…' : 'Send Invite'}
+          </Button>
+        </form>
       )}
     </Sheet>
   );

@@ -29,6 +29,14 @@ export const Glyph = {
         <path d="M16.5 13.6c2.6.2 4.5 2 4.5 4.9" />
       </>,
     ),
+  home: () =>
+    svgIcon(
+      <>
+        <path d="M4 10.5 12 4l8 6.5" />
+        <path d="M6 9v10h12V9" />
+        <path d="M10 19v-5h4v5" />
+      </>,
+    ),
   alert: () =>
     svgIcon(
       <>

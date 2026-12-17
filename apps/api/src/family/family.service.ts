@@ -3,8 +3,8 @@ import {DB, type Db} from '../db/db.module';
 import {createHash, randomBytes} from 'node:crypto';
 import {and, asc, eq, gt, isNull} from 'drizzle-orm';
 import {familyInvites, familyMembers, users} from '../db/schema';
-import {errorMessage, NotificationService, RealtimeService, type AppNotification} from '@ex-operato/api-kit';
-import {BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException} from '@nestjs/common';
+import {errorMessage, MailService, NotificationService, RealtimeService, type AppNotification, type Email} from '@ex-operato/api-kit';
+import {BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException} from '@nestjs/common';
 import {
   HOME_ROLE_RANK,
   type CreatedInvite,
@@ -12,10 +12,13 @@ import {
   type FamilyView,
   type HomeRole,
   type HomeSummary,
+  type InvitePreview,
   type JoinedHome,
 } from '@security/shared';
 
-const INVITE_TTL_MS = 60 * 60_000;
+const INVITE_TTL_DAYS = 7;
+const INVITE_TTL_MS = INVITE_TTL_DAYS * 24 * 60 * 60_000;
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const homeName = (u: {displayName: string; homeName: string | null}) => u.homeName ?? `${u.displayName}'s home`;
@@ -28,6 +31,7 @@ export class FamilyService {
     @Inject(DB) private db: Db,
     private realtime: RealtimeService,
     private notifications: NotificationService,
+    private mail: MailService,
   ) {}
 
   async roleIn(ownerId: string, userId: string): Promise<HomeRole | null> {
@@ -50,10 +54,7 @@ export class FamilyService {
         .orderBy(asc(users.displayName)),
     ]);
     if (!me) throw new NotFoundException();
-    return [
-      {ownerId: userId, name: homeName(me), role: 'owner'},
-      ...shared.map(h => ({ownerId: h.ownerId, name: homeName(h), role: h.role})),
-    ];
+    return [{ownerId: userId, name: homeName(me), role: 'owner'}, ...shared.map(h => ({ownerId: h.ownerId, name: homeName(h), role: h.role}))];
   }
 
   async audience(ownerId: string): Promise<string[]> {
@@ -111,19 +112,78 @@ export class FamilyService {
         {userId: owner.id, displayName: owner.displayName, role: 'owner'},
         ...members.map(({m, u}) => ({userId: u.id, displayName: u.displayName, role: m.role})),
       ],
-      invites: invites.map(i => ({id: i.id, role: i.role, expiresAt: i.expiresAt.toISOString(), createdAt: i.createdAt.toISOString()})),
+      invites: invites.map(i => ({
+        id: i.id,
+        email: i.email ?? '',
+        role: i.role,
+        expiresAt: i.expiresAt.toISOString(),
+        createdAt: i.createdAt.toISOString(),
+      })),
     };
   }
 
-  async createInvite(ownerId: string, createdBy: string, role: FamilyRole): Promise<CreatedInvite> {
+  async createInvite(ownerId: string, createdBy: string, email: string, role: FamilyRole): Promise<CreatedInvite> {
+    const [[owner], [inviter]] = await Promise.all([
+      this.db.select({displayName: users.displayName, homeName: users.homeName}).from(users).where(eq(users.id, ownerId)),
+      this.db.select({displayName: users.displayName}).from(users).where(eq(users.id, createdBy)),
+    ]);
+    if (!owner || !inviter) throw new NotFoundException();
+    const [existing] = await this.db.select({id: users.id}).from(users).where(eq(users.email, email));
+    if (existing && (await this.roleIn(ownerId, existing.id))) throw new ConflictException(`${email} is already in this family`);
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+    const url = `${env.webUrl}/join/${token}`;
+    await this.db.delete(familyInvites).where(and(eq(familyInvites.ownerId, ownerId), eq(familyInvites.email, email), isNull(familyInvites.usedAt)));
     const [row] = await this.db
       .insert(familyInvites)
-      .values({ownerId, role, createdBy, tokenHash: hashToken(token), expiresAt})
+      .values({ownerId, role, email, createdBy, tokenHash: hashToken(token), expiresAt})
       .returning({id: familyInvites.id});
+    try {
+      await this.mail.send(this.inviteEmail(email, inviter.displayName, homeName(owner), url));
+    } catch (e) {
+      await this.db.delete(familyInvites).where(eq(familyInvites.id, row!.id));
+      this.log.warn(`invite email to ${email} failed: ${errorMessage(e)}`);
+      throw new BadRequestException('We couldn’t send that invite email. Check the address and try again.');
+    }
     this.familyChanged(ownerId);
-    return {id: row!.id, url: `${env.webUrl}/join/${token}`, expiresAt: expiresAt.toISOString()};
+    return {id: row!.id, email, expiresAt: expiresAt.toISOString()};
+  }
+
+  async preview(token: string): Promise<InvitePreview> {
+    const [row] = await this.db
+      .select({i: familyInvites, owner: {displayName: users.displayName, homeName: users.homeName}})
+      .from(familyInvites)
+      .innerJoin(users, eq(users.id, familyInvites.ownerId))
+      .where(eq(familyInvites.tokenHash, hashToken(token)));
+    if (!row || row.i.usedAt || row.i.expiresAt <= new Date()) throw new NotFoundException('This invite has expired or was already used');
+    const [inviter] = await this.db.select({displayName: users.displayName}).from(users).where(eq(users.id, row.i.createdBy));
+    return {
+      homeName: homeName(row.owner),
+      invitedBy: inviter?.displayName ?? row.owner.displayName,
+      email: row.i.email ?? '',
+      role: row.i.role,
+    };
+  }
+
+  private inviteEmail(to: string, inviter: string, home: string, link: string): Email {
+    const text = [
+      `${inviter} invited you to join ${home} on MySecurity.`,
+      '',
+      "You'll be able to see the home, arm and disarm it, and get its alerts.",
+      '',
+      `Accept the invite here (the link works once, for ${INVITE_TTL_DAYS} days):`,
+      link,
+      '',
+      "If you weren't expecting this, ignore this email.",
+    ].join('\n');
+    const [i, h, l] = [inviter, home, link].map(escapeHtml);
+    const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:15px;line-height:1.5;color:#1d1d1f;max-width:480px">
+<p><b>${i}</b> invited you to join <b>${h}</b> on MySecurity.</p>
+<p>You'll be able to see the home, arm and disarm it, and get its alerts.</p>
+<p><a href="${l}" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#0a84ff;color:#fff;text-decoration:none;font-weight:600">View invite</a></p>
+<p style="color:#6e6e73;font-size:13px">The link works once, for ${INVITE_TTL_DAYS} days. If you weren't expecting this, ignore this email.</p>
+</div>`;
+    return {to, subject: `${inviter} invited you to ${home}`, text, html};
   }
 
   async revokeInvite(ownerId: string, id: string) {

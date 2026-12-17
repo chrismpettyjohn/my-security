@@ -158,6 +158,7 @@ export const familyInvites = pgTable(
     id: id(),
     ownerId: ownerRef(),
     role: text('role').$type<FamilyRole>().notNull(),
+    email: text('email'),
     tokenHash: text('token_hash').notNull().unique(),
     createdBy: uuid('created_by')
       .notNull()
