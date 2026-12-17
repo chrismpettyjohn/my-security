@@ -16,34 +16,34 @@ export function UserMenu() {
   if (!u) return null;
   return (
     <Menu
-        trigger={t => (
-          <MenuTrigger
-            {...t}
-            label={u.displayName}
-            avatar={
-              <span className="avatar-wrap">
-                <Avatar name={u.displayName} size={28} />
-                {!!unread && <CountBadge count={unread} onAvatar />}
-              </span>
-            }
-          />
-        )}
+      trigger={t => (
+        <MenuTrigger
+          {...t}
+          label={u.displayName}
+          avatar={
+            <span className="avatar-wrap">
+              <Avatar name={u.displayName} size={28} />
+              {!!unread && <CountBadge count={unread} onAvatar />}
+            </span>
+          }
+        />
+      )}
+    >
+      <MenuHeader title={u.displayName} detail={u.email} />
+      <MenuItem href="/notifications" className="menu-count">
+        Notifications
+        {!!unread && <CountBadge count={unread} />}
+      </MenuItem>
+      <MenuItem href="/settings">Settings</MenuItem>
+      <MenuItem
+        danger
+        onSelect={() => {
+          setCurrentHome(null);
+          logout();
+        }}
       >
-        <MenuHeader title={u.displayName} detail={u.email} />
-        <MenuItem href="/notifications" className="menu-count">
-          Notifications
-          {!!unread && <CountBadge count={unread} />}
-        </MenuItem>
-        <MenuItem href="/settings">Settings</MenuItem>
-        <MenuItem
-          danger
-          onSelect={() => {
-            setCurrentHome(null);
-            logout();
-          }}
-        >
-          Log Out
-        </MenuItem>
+        Log Out
+      </MenuItem>
     </Menu>
   );
 }

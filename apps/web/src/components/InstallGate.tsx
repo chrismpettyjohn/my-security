@@ -106,7 +106,6 @@ export function InstallGate(p: {children: ReactNode}) {
   const standalone = useStandalone();
   if (standalone || INSTALL_GATE_DISABLED || OPEN_PATHS.includes(path)) return p.children;
 
-  const invite = path.match(/^\/join\/([^/]+)$/)?.[1];
   return (
     <AuthCard
       logo={<img src="/logo.svg" alt="MySecurity" />}
@@ -114,16 +113,6 @@ export function InstallGate(p: {children: ReactNode}) {
       lede="MySecurity runs as an app on your device, so alerts reach you as notifications even when it’s closed."
     >
       <Instructions />
-      {invite && (
-        <>
-          <p className="install-note">
-            Then, in the app, open your profile menu, choose <b>Join a Home</b> and paste this invite:
-          </p>
-          <ListSection>
-            <CopyCell label="Invite" value={window.location.href} />
-          </ListSection>
-        </>
-      )}
     </AuthCard>
   );
 }
