@@ -1,18 +1,15 @@
 import {UserMenu} from './UserMenu';
 import {HomeMenu} from './HomeMenu';
+import type {ReactNode} from 'react';
 import {Link, Redirect} from 'wouter';
+import {useAuth} from '../lib/client';
+import {PushPrompt} from './PushPrompt';
 import {useCurrentHome} from '../lib/home';
-import {useEffect, type ReactNode} from 'react';
-import {useAuth, reconnectDiscord} from '../lib/client';
 import {Brand, Container, Navbar} from '@ex-operato/design-kit';
 
 export function Layout(props: {children: ReactNode}) {
   const token = useAuth(s => s.token);
   const home = useCurrentHome(s => s.home);
-  const discordAppInstalled = useAuth(s => s.me?.discordAppInstalled);
-  useEffect(() => {
-    if (discordAppInstalled === false) reconnectDiscord();
-  }, [discordAppInstalled]);
   if (!token) return <Redirect to="/login" replace />;
   return (
     <>
@@ -33,6 +30,7 @@ export function Layout(props: {children: ReactNode}) {
         <UserMenu />
       </Navbar>
       <Container key={home ?? ''}>{props.children}</Container>
+      <PushPrompt />
     </>
   );
 }
