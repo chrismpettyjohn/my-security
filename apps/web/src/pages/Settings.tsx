@@ -2,6 +2,7 @@ import {homeApi} from '../lib/home';
 import {useStatus} from '../lib/status';
 import {BridgeSection} from '../components/BridgeSection';
 import {FamilySection} from '../components/FamilySection';
+import {AccountSection} from '../components/AccountSection';
 import {NotificationSection} from '../components/NotificationSection';
 import {BlinkSection, SimplisafeSection} from '../components/AccountSections';
 import {Cell, ListSection, PageHead, Toggle, useAction} from '@ex-operato/design-kit';
@@ -45,6 +46,7 @@ export default function Settings() {
           )}
           <FamilySection role={s.role} />
           <NotificationSection />
+          <AccountSection />
 
           {isAdmin && (
             <ListSection

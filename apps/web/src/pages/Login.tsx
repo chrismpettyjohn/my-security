@@ -1,21 +1,39 @@
-import {useSearchParams} from 'wouter';
-import {startSignIn} from '../lib/client';
-import {AuthCard, Button, useAction} from '@ex-operato/design-kit';
+import {signIn} from '../lib/client';
+import {useAuth} from '../lib/client';
+import {afterSignInPath} from '../lib/invite';
+import {Link, Redirect, useLocation} from 'wouter';
+import {AuthForm, field} from '../components/AuthForm';
+import {Field, useAction} from '@ex-operato/design-kit';
 
 export default function Login() {
-  const [params] = useSearchParams();
+  const [, nav] = useLocation();
+  const signedIn = useAuth(s => !!s.token);
   const {busy, error, run} = useAction();
+  if (signedIn) return <Redirect to={afterSignInPath()} replace />;
+
+  const submit = (data: FormData) =>
+    run(async () => {
+      await signIn({email: field(data, 'email'), password: field(data, 'password')});
+      nav(afterSignInPath(), {replace: true});
+    });
 
   return (
-    <AuthCard
-      logo={<img src="/logo.svg" alt="MySecurity" />}
+    <AuthForm
       title="MySecurity"
       lede="Sign in to see your SimpliSafe and Blink history."
-      error={error || params.get('error')}
+      error={error}
+      busy={busy}
+      submit="Sign In"
+      onSubmit={submit}
+      links={
+        <>
+          <Link href="/forgot-password">Forgot password, or used Discord before?</Link>
+          <Link href="/register">Create an account</Link>
+        </>
+      }
     >
-      <Button block className="discord" disabled={busy} onClick={() => void run(startSignIn)}>
-        Continue with Discord
-      </Button>
-    </AuthCard>
+      <Field label="Email" name="email" type="email" autoComplete="username" required />
+      <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+    </AuthForm>
   );
 }
