@@ -10,7 +10,7 @@ Keeps your Blink cameras in step with your SimpliSafe alarm, records every chang
 ## How it fits together
 
 ```
-web (Solid) ◀─ws─▶ api (NestJS + Postgres) ◀─mqtt─▶ bridge (Docker, at home) ──▶ SimpliSafe + Blink
+web (React) ◀─ws─▶ api (NestJS + Postgres) ◀─mqtt─▶ bridge (Docker, at home) ──▶ SimpliSafe + Blink
 ```
 
 SimpliSafe and Blink only accept requests from home internet connections, not from servers. So every request to them is made by a small **bridge** running in Docker on a computer at home.
@@ -27,23 +27,45 @@ Behind a reverse proxy, forward WebSocket upgrades on `/mqtt` and `/ws` to the A
 | Path              | What                                                                     |
 | ----------------- | ------------------------------------------------------------------------ |
 | `apps/api`        | NestJS API on Bun, Postgres via drizzle                                  |
-| `apps/web`        | Solid + Vite web app                                                     |
+| `apps/web`        | React + Vite web app, installed to the Home Screen                       |
 | `packages/bridge` | The bridge: SimpliSafe and Blink clients, sync rule, install scripts     |
 | `packages/shared` | Types and zod schemas shared by all three, including the bridge protocol |
 
 ## Run it locally
 
-You need [Bun](https://bun.sh), Docker, and a [Discord application](https://discord.com/developers/applications) for sign-in, with `http://localhost:5174/auth/callback` added as an OAuth2 redirect.
+You need [Bun](https://bun.sh) and Docker.
 
 ```sh
 bun install
-cp apps/api/.env.example apps/api/.env   # fill in DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET
-cp apps/web/.env.example apps/web/.env
+cp apps/api/.env.example apps/api/.env   # set EMAIL_ADDRESS; see below for email and push
+cp apps/web/.env.example apps/web/.env   # VITE_DISABLE_INSTALL_GATE=true lets you use a normal tab
+bun run generate:vapid                   # Web Push keys, written to apps/api/.env
 bun run db:up                            # Postgres on 127.0.0.1:5434
+bun run db:migrate
 bun run dev:start                        # API on :3001 and web on :5174 under pm2
 ```
 
-Then sign in, go to **Settings → Bridge → Install Bridge…**, and run the command it shows. To run your local bridge source instead of the published one, set `BRIDGE_PATH` in `apps/api/.env` to the absolute path of `packages/bridge`.
+Then register, go to **Settings → Bridge → Install Bridge…**, and run the command it shows. To run your local bridge source instead of the published one, set `BRIDGE_PATH` in `apps/api/.env` to the absolute path of `packages/bridge`.
+
+### Email and notifications
+
+- **Email** (password links) goes through [Resend](https://resend.com). Set `RESEND_API_KEY`, and an `EMAIL_ADDRESS` on a domain you've verified there (`EMAIL_NAME` is the sender name; quote it if it has spaces). Without a key, the API logs each email and its link instead, which is enough for local dev.
+- **Notifications** are Web Push, signed with a VAPID key pair: browsers get the public key when they subscribe, and push services only deliver pushes signed with the matching private key, so keep that one secret. `bun run generate:vapid` makes the pair and writes it to `apps/api/.env` (it won't overwrite existing keys: new ones switch notifications off on every device). Without keys, alerts only appear in the in-app Notifications list.
+
+People who signed in with Discord before have no password. They choose **Forgot password** on the sign-in page and use the same email Discord had; the link sets their password.
+
+### Installing the app
+
+MySecurity only runs installed to the Home Screen (or Dock / app list on a computer); in a browser tab it shows how to install it. That's the only way an iPhone delivers push notifications, and on iOS the installed app doesn't share sign-in with Safari, so you sign in inside the app.
+
+- **iPhone / iPad:** iOS 16.4 or later. Safari → Share → **Add to Home Screen**.
+- **Android, Chrome, Edge:** the **Install** button, or **Install app** in the browser menu.
+- **Mac Safari:** File → **Add to Dock**.
+- Firefox on a computer can't install web apps; use Chrome, Edge or Safari.
+
+Notifications appear like any app's, on the lock screen and with a badge, but iOS doesn't let a web app break through Silent mode or Focus.
+
+To test on a phone, both the web app and the API need HTTPS. Run a tunnel to each (for example `cloudflared tunnel --url http://localhost:5174` and the same for `:3001`), then set `WEB_URL` in `apps/api/.env` and `VITE_API_URL` in `apps/web/.env` to the tunnel addresses and restart.
 
 ## Connecting your accounts
 
