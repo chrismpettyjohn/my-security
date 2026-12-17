@@ -30,6 +30,12 @@ function Problem({status: s}: {status: Status}) {
       : s.blink.status !== 'ok'
         ? 'Connect Blink to start syncing.'
         : null;
+  if (setup && s.role !== 'owner')
+    return (
+      <div className="status-line">
+        <Alert tone="warn">This home isn’t fully set up yet. Ask its owner to finish setup in Settings.</Alert>
+      </div>
+    );
   if (setup)
     return (
       <div className="status-line">

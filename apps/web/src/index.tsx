@@ -1,5 +1,6 @@
 import '@ex-operato/design-kit/styles.css';
 import './styles.css';
+import Join from './pages/Join';
 import Login from './pages/Login';
 import {client} from './lib/client';
 import History from './pages/History';
@@ -27,6 +28,7 @@ createRoot(document.getElementById('root')!).render(
     <Switch>
       <Route path="/login" component={Login} />
       <Route path="/auth/callback" component={AuthCallback} />
+      <Route path="/join/:token" component={Join} />
       <Route>
         <Layout>
           <Switch>

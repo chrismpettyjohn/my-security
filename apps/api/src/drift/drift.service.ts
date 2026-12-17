@@ -3,8 +3,9 @@ import {DB, type Db} from '../db/db.module';
 import {LiveService} from '../command/live.service';
 import {and, eq, gte, isNull, ne} from 'drizzle-orm';
 import type {SimplisafeState} from '@security/shared';
+import {FamilyService} from '../family/family.service';
 import {CommandService} from '../command/command.service';
-import {BridgeService, errorMessage, NotificationService} from '@ex-operato/api-kit';
+import {BridgeService, errorMessage} from '@ex-operato/api-kit';
 import {bridgeOfflineAlert, driftAlert} from '../notification/notification.messages';
 import {bridges, mismatches, syncActions, systems, users, type MismatchDetail} from '../db/schema';
 import {Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown} from '@nestjs/common';
@@ -24,7 +25,7 @@ export class DriftService implements OnApplicationBootstrap, OnApplicationShutdo
   constructor(
     @Inject(DB) private db: Db,
     private commands: CommandService,
-    private notifications: NotificationService,
+    private family: FamilyService,
     private bridgeService: BridgeService,
     private live: LiveService,
   ) {}
@@ -95,7 +96,7 @@ export class DriftService implements OnApplicationBootstrap, OnApplicationShutdo
     } else {
       await this.db.insert(mismatches).values({userId, cause: assessment.cause, expected: assessment.expected, detail, openedAt: now});
       this.log.log(`user ${userId}: mismatch (${assessment.cause}) on ${assessment.networks.map(n => n.name).join(', ')}`);
-      void this.notifications.notify(userId, driftAlert(assessment.cause, assessment.networks, assessment.expected));
+      void this.family.notifyHome(userId, driftAlert(assessment.cause, assessment.networks, assessment.expected));
     }
     return true;
   }
@@ -120,7 +121,7 @@ export class DriftService implements OnApplicationBootstrap, OnApplicationShutdo
       await this.db
         .insert(mismatches)
         .values({userId, cause: 'bridge_offline', expected: null, detail: {networks: []}, openedAt: lastSeenAt ?? createdAt});
-      if (lastSeenAt) void this.notifications.notify(userId, bridgeOfflineAlert(lastSeenAt));
+      if (lastSeenAt) void this.family.notifyHome(userId, bridgeOfflineAlert(lastSeenAt));
       return true;
     }
     if (!offline && open) {

@@ -1,5 +1,5 @@
-import {api} from '../lib/client';
 import {Timeline} from '../components/Timeline';
+import {homeApi, useCurrentHome} from '../lib/home';
 import type {HistoryPage, TimelineEntry} from '@security/shared';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {Button, PageHead, Segmented, useAction} from '@ex-operato/design-kit';
@@ -11,6 +11,7 @@ const FILTER_OPTIONS = FILTERS.map(f => ({value: f, label: FILTER_LABEL[f]}));
 const PAGE = 50;
 
 export default function History() {
+  const home = useCurrentHome(s => s.home);
   const [filter, setFilter] = useState<Filter>('all');
   const [entries, setEntries] = useState<TimelineEntry[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -24,14 +25,14 @@ export default function History() {
       const q = new URLSearchParams({limit: String(PAGE)});
       if (f !== 'all') q.set('type', f);
       if (before) q.set('before', before);
-      const page = await api<HistoryPage>(`/history?${q}`);
+      const page = await homeApi<HistoryPage>(`/history?${q}`);
       if (mine !== latest.current) return;
       setEntries(prev => (before ? [...prev, ...page.entries] : page.entries));
       setNext(page.nextBefore);
     });
 
   const reload = useEffectEvent((f: Filter) => void load(f, null));
-  useEffect(() => reload(filter), [filter]);
+  useEffect(() => reload(filter), [filter, home]);
 
   return (
     <div>

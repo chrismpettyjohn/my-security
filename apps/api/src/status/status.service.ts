@@ -1,10 +1,10 @@
 import {asc, eq} from 'drizzle-orm';
 import {systems} from '../db/schema';
 import {DB, type Db} from '../db/db.module';
-import type {Status} from '@security/shared';
 import {Inject, Injectable} from '@nestjs/common';
 import {DriftService} from '../drift/drift.service';
 import {toMismatch} from '../drift/mismatch.mapper';
+import type {HomeRole, Status} from '@security/shared';
 import {AccountService} from '../account/account.service';
 import {CommandService} from '../command/command.service';
 import {BridgeService, toBridge} from '@ex-operato/api-kit';
@@ -19,7 +19,7 @@ export class StatusService {
     private drift: DriftService,
   ) {}
 
-  async get(userId: string): Promise<Status> {
+  async get(userId: string, role: HomeRole): Promise<Status> {
     const [bridge, simplisafe, blink, settings, pending, rows, [open]] = await Promise.all([
       this.bridges.get(userId),
       this.accounts.simplisafe(userId),
@@ -31,6 +31,8 @@ export class StatusService {
     ]);
     const linked = {simplisafe: simplisafe.status !== 'unlinked', blink_network: blink.status !== 'unlinked'};
     return {
+      homeOwnerId: userId,
+      role,
       bridge: bridge ? {...toBridge(bridge), online: this.bridges.isOnline(bridge)} : null,
       simplisafe,
       blink,

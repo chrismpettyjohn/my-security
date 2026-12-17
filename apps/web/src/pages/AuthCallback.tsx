@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import {pendingInvite} from '../lib/invite';
 import {useLocation, useSearchParams} from 'wouter';
 import {finishSignIn, refetchUnread} from '../lib/client';
 
@@ -14,7 +15,8 @@ export default function AuthCallback() {
       try {
         await finishSignIn(params);
         void refetchUnread();
-        nav('/', {replace: true});
+        const invite = pendingInvite.get();
+        nav(invite ? `/join/${invite}` : '/', {replace: true});
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Discord sign-in failed.';
         nav(`/login?error=${encodeURIComponent(msg)}`, {replace: true});

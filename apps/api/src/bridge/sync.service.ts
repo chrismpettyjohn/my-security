@@ -2,7 +2,7 @@ import {DB, type Db} from '../db/db.module';
 import {Inject, Injectable} from '@nestjs/common';
 import {and, desc, eq, gte, ne} from 'drizzle-orm';
 import {DriftService} from '../drift/drift.service';
-import {NotificationService} from '@ex-operato/api-kit';
+import {FamilyService} from '../family/family.service';
 import {decryptSecret, encryptSecret} from '../common/crypto.util';
 import {CommandService, commandTarget} from '../command/command.service';
 import {accountErrorAlert, alarmAlert} from '../notification/notification.messages';
@@ -38,7 +38,7 @@ export class SyncService {
     @Inject(DB) private db: Db,
     private commandService: CommandService,
     private drift: DriftService,
-    private notifications: NotificationService,
+    private family: FamilyService,
   ) {}
 
   private credVersions = new Map<string, BridgeSyncInput['credVersions']>();
@@ -98,7 +98,7 @@ export class SyncService {
       })
       .where(eq(simplisafeAccounts.userId, userId));
 
-    if (!report.ok && errorOutlastedGrace(account, now)) void this.notifications.notify(userId, accountErrorAlert('SimpliSafe', report.error));
+    if (!report.ok && errorOutlastedGrace(account, now)) void this.family.notifyHome(userId, accountErrorAlert('SimpliSafe', report.error));
     if (!report.ok) return changed;
     const rows = await this.upsertSystems(userId, 'simplisafe', report.systems, now);
     if (rows.length && !rows.some(r => r.synced)) {
@@ -107,7 +107,7 @@ export class SyncService {
     }
     for (const s of report.systems) {
       const row = rows.find(r => r.externalId === s.id)!;
-      if (s.state === 'alarm' && row.currentState !== 'alarm') void this.notifications.notify(userId, alarmAlert(row.name));
+      if (s.state === 'alarm' && row.currentState !== 'alarm') void this.family.notifyHome(userId, alarmAlert(row.name));
       changed = (await this.transition(userId, row, s.state, now, () => this.simplisafeSource(userId, row, s.state, now))) || changed;
     }
     return changed;
@@ -143,7 +143,7 @@ export class SyncService {
       })
       .where(eq(blinkAccounts.userId, userId));
 
-    if (!report.ok && errorOutlastedGrace(account, now)) void this.notifications.notify(userId, accountErrorAlert('Blink', report.error));
+    if (!report.ok && errorOutlastedGrace(account, now)) void this.family.notifyHome(userId, accountErrorAlert('Blink', report.error));
 
     const observed = report.networks.map(n => ({id: n.id, name: n.name, state: (n.armed ? 'armed' : 'disarmed') as SystemState}));
     const rows = await this.upsertSystems(userId, 'blink_network', observed, now, true);

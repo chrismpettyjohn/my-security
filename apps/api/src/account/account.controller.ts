@@ -1,6 +1,7 @@
 import {UserId} from '@ex-operato/api-kit';
 import {ZodBody} from '@ex-operato/api-kit';
 import {AccountService} from './account.service';
+import {Home, HomeId} from '../family/home.guard';
 import {Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post} from '@nestjs/common';
 import {LoginInput, TwoFactorInput, CallbackCodeInput, SettingsInput, SystemPatchInput} from '@security/shared';
 
@@ -50,18 +51,21 @@ export class AccountController {
     return {ok: true};
   }
 
+  @Home('member')
   @Get('settings')
-  settings(@UserId() u: string) {
+  settings(@HomeId() u: string) {
     return this.accounts.settings(u);
   }
 
+  @Home('admin')
   @Patch('settings')
-  updateSettings(@UserId() u: string, @ZodBody(SettingsInput) body: SettingsInput) {
+  updateSettings(@HomeId() u: string, @ZodBody(SettingsInput) body: SettingsInput) {
     return this.accounts.updateSettings(u, body);
   }
 
+  @Home('admin')
   @Patch('systems/:id')
-  patchSystem(@UserId() u: string, @Param('id', ParseUUIDPipe) id: string, @ZodBody(SystemPatchInput) body: SystemPatchInput) {
+  patchSystem(@HomeId() u: string, @Param('id', ParseUUIDPipe) id: string, @ZodBody(SystemPatchInput) body: SystemPatchInput) {
     return this.accounts.patchSystem(u, id, body);
   }
 }

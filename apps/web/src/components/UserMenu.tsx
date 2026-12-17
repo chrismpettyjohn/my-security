@@ -1,3 +1,4 @@
+import {setCurrentHome} from '../lib/home';
 import {logout, useAuth, badgeText, useUnread} from '../lib/client';
 import {Avatar, Menu, MenuHeader, MenuItem, MenuTrigger} from '@ex-operato/design-kit';
 
@@ -34,7 +35,13 @@ export function UserMenu() {
         {!!unread && <CountBadge count={unread} />}
       </MenuItem>
       <MenuItem href="/settings">Settings</MenuItem>
-      <MenuItem danger onSelect={logout}>
+      <MenuItem
+        danger
+        onSelect={() => {
+          setCurrentHome(null);
+          logout();
+        }}
+      >
         Log Out
       </MenuItem>
     </Menu>

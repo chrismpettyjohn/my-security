@@ -2,6 +2,7 @@ import {Module} from '@nestjs/common';
 import * as schema from './db/schema';
 import {migrator} from './db/migrate';
 import {DriftModule} from './drift/drift.module';
+import {FamilyModule} from './family/family.module';
 import {BridgeModule} from './bridge/bridge.module';
 import {StatusModule} from './status/status.module';
 import {AccountModule} from './account/account.module';
@@ -26,6 +27,7 @@ import {ApiKitModule, AuthModule, BridgeModule as KitBridgeModule, DatabaseModul
       install: {url: 'https://raw.githubusercontent.com/chrismpettyjohn/my-security/main/packages/bridge/install', localPath: env.bridgePath},
       alwaysOnline: BRIDGE_OFFLINE_CHECKS_DISABLED,
     }),
+    FamilyModule,
     CommandModule,
     DriftModule,
     BridgeModule,

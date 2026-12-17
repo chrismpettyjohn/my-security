@@ -1,6 +1,6 @@
 import {userColumns} from '@ex-operato/api-kit';
-import {boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid} from 'drizzle-orm/pg-core';
-import type {CommandKind, CommandResultCode, EventSource, LinkStatus, MismatchCause, SystemKind, SystemState} from '@security/shared';
+import {boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid} from 'drizzle-orm/pg-core';
+import type {FamilyRole, CommandKind, CommandResultCode, EventSource, LinkStatus, MismatchCause, SystemKind, SystemState} from '@security/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const at = (name: string) => timestamp(name, {withTimezone: true});
@@ -133,6 +133,40 @@ export const mismatches = pgTable(
     resolvedAt: at('resolved_at'),
   },
   t => [index('mismatches_user_opened_idx').on(t.userId, t.openedAt)],
+);
+
+const ownerRef = () =>
+  uuid('owner_id')
+    .notNull()
+    .references(() => users.id, {onDelete: 'cascade'});
+
+export const familyMembers = pgTable(
+  'family_members',
+  {
+    ownerId: ownerRef(),
+    userId: userRef(),
+    role: text('role').$type<FamilyRole>().notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  t => [primaryKey({columns: [t.ownerId, t.userId]}), index('family_members_user_idx').on(t.userId)],
+);
+
+export const familyInvites = pgTable(
+  'family_invites',
+  {
+    id: id(),
+    ownerId: ownerRef(),
+    role: text('role').$type<FamilyRole>().notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, {onDelete: 'cascade'}),
+    expiresAt: at('expires_at').notNull(),
+    usedAt: at('used_at'),
+    usedBy: uuid('used_by').references(() => users.id, {onDelete: 'set null'}),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  t => [index('family_invites_owner_idx').on(t.ownerId)],
 );
 
 export {bridges, notificationDeliveries, notifications} from '@ex-operato/api-kit';

@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import type {Bridge} from './bridge';
+import type {HomeRole} from './family';
 import type {SystemKind, SystemState} from './state';
 import type {AccountStatus, Settings} from './account';
 import type {Mismatch, PendingCommand} from './history';
@@ -16,6 +17,8 @@ export interface SystemView {
 }
 
 export interface Status {
+  homeOwnerId: string;
+  role: HomeRole;
   bridge: (Bridge & {online: boolean}) | null;
   simplisafe: AccountStatus;
   blink: AccountStatus;
