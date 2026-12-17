@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ex-operato/api-kit": "^0.3.0",
+    "@ex-operato/api-kit": "file:/private/tmp/claude-501/s/643889442855/scratchpad/ex-operato-api-kit-1.0.0-r2.tgz",
     "@ex-operato/design-kit": "^0.2.1",
     "@security/shared": "workspace:*",
     "react": "^19.3.1",
