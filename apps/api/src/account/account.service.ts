@@ -7,7 +7,7 @@ import {authorizeUrl, codeVerifier} from './simplisafe-oauth.util';
 import {encryptSecret, decryptSecret} from '../common/crypto.util';
 import {blinkAccounts, simplisafeAccounts, systems, users} from '../db/schema';
 import {BadRequestException, Inject, Injectable, NotFoundException} from '@nestjs/common';
-import type {AccountStatus, LoginInput, Settings, SettingsInput, SystemPatchInput} from '@security/shared';
+import type {AccountStatus, ProviderLoginInput, Settings, SettingsInput, SystemPatchInput} from '@security/shared';
 
 type SimplisafeRow = typeof simplisafeAccounts.$inferSelect;
 type BlinkRow = typeof blinkAccounts.$inferSelect;
@@ -35,7 +35,7 @@ export class AccountService {
     return view(row);
   }
 
-  async loginBlink(userId: string, input: LoginInput) {
+  async loginBlink(userId: string, input: ProviderLoginInput) {
     const set = {
       status: 'awaiting_code' as const,
       accessTokenEnc: null,
@@ -75,7 +75,7 @@ export class AccountService {
     this.live.bridgeChanged(userId);
   }
 
-  async loginSimplisafe(userId: string, input: LoginInput) {
+  async loginSimplisafe(userId: string, input: ProviderLoginInput) {
     await this.resetSimplisafe(userId, null);
     return {commandId: await this.commands.create(userId, {kind: 'simplisafe_login', email: input.email, password: input.password})};
   }

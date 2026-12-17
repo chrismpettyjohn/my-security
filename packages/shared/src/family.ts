@@ -16,7 +16,6 @@ export interface HomeSummary {
 export interface FamilyMember {
   userId: string;
   displayName: string;
-  avatarUrl: string | null;
   role: HomeRole;
 }
 

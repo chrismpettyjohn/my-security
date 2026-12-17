@@ -9,8 +9,8 @@ export interface AccountStatus {
   lastError: string | null;
 }
 
-export const LoginInput = z.object({email: z.string().trim().email().max(200), password: z.string().min(1).max(200)});
-export type LoginInput = z.infer<typeof LoginInput>;
+export const ProviderLoginInput = z.object({email: z.string().trim().email().max(200), password: z.string().min(1).max(200)});
+export type ProviderLoginInput = z.infer<typeof ProviderLoginInput>;
 
 export const TwoFactorInput = z.object({
   code: z

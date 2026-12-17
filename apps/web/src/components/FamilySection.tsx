@@ -70,7 +70,7 @@ export function FamilySection(p: {role: HomeRole}) {
         {f?.members.map(m => (
           <Cell
             key={m.userId}
-            lead={<Avatar name={m.displayName} src={m.avatarUrl} size={32} />}
+            lead={<Avatar name={m.displayName} size={32} />}
             title={m.userId === me ? `${m.displayName} (you)` : m.displayName}
             detail={!isAdmin || m.role === 'owner' ? ROLE_LABEL[m.role] : undefined}
             trailing={

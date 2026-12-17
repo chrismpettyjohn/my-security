@@ -3,14 +3,14 @@ import {ZodBody} from '@ex-operato/api-kit';
 import {AccountService} from './account.service';
 import {Home, HomeId} from '../family/home.guard';
 import {Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post} from '@nestjs/common';
-import {LoginInput, TwoFactorInput, CallbackCodeInput, SettingsInput, SystemPatchInput} from '@security/shared';
+import {ProviderLoginInput, TwoFactorInput, CallbackCodeInput, SettingsInput, SystemPatchInput} from '@security/shared';
 
 @Controller()
 export class AccountController {
   constructor(private accounts: AccountService) {}
 
   @Post('blink/login')
-  loginBlink(@UserId() u: string, @ZodBody(LoginInput) body: LoginInput) {
+  loginBlink(@UserId() u: string, @ZodBody(ProviderLoginInput) body: ProviderLoginInput) {
     return this.accounts.loginBlink(u, body);
   }
 
@@ -26,7 +26,7 @@ export class AccountController {
   }
 
   @Post('simplisafe/login')
-  loginSimplisafe(@UserId() u: string, @ZodBody(LoginInput) body: LoginInput) {
+  loginSimplisafe(@UserId() u: string, @ZodBody(ProviderLoginInput) body: ProviderLoginInput) {
     return this.accounts.loginSimplisafe(u, body);
   }
 
