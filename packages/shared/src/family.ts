@@ -52,5 +52,11 @@ export const JoinInput = z.object({
 });
 export type JoinInput = z.infer<typeof JoinInput>;
 
+export const HOME_NAME_MAX = 60;
+export const HomeNameInput = z.object({
+  name: z.string().trim().min(1, 'Give your family a name').max(HOME_NAME_MAX),
+});
+export type HomeNameInput = z.infer<typeof HomeNameInput>;
+
 export const MemberPatchInput = z.object({role: FamilyRole});
 export type MemberPatchInput = z.infer<typeof MemberPatchInput>;

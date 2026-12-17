@@ -2,7 +2,7 @@ import {FamilyService} from './family.service';
 import {UserId, ZodBody} from '@ex-operato/api-kit';
 import {CurrentHomeRole, Home, HomeId} from './home.guard';
 import {Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post} from '@nestjs/common';
-import {InviteInput, JoinInput, MemberPatchInput, type FamilyView, type HomeRole, type HomeSummary} from '@security/shared';
+import {HomeNameInput, InviteInput, JoinInput, MemberPatchInput, type FamilyView, type HomeRole, type HomeSummary} from '@security/shared';
 
 @Controller()
 export class FamilyController {
@@ -11,6 +11,12 @@ export class FamilyController {
   @Get('homes')
   homes(@UserId() u: string): Promise<HomeSummary[]> {
     return this.family.homes(u);
+  }
+
+  @Patch('home/name')
+  async rename(@UserId() u: string, @ZodBody(HomeNameInput) body: HomeNameInput) {
+    await this.family.rename(u, body.name);
+    return {ok: true};
   }
 
   @Home('member')

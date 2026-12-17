@@ -2,7 +2,7 @@ import {signIn} from '../lib/client';
 import {useAuth} from '../lib/client';
 import {afterSignInPath} from '../lib/invite';
 import {Link, Redirect, useLocation} from 'wouter';
-import {AuthForm, field} from '../components/AuthForm';
+import {AuthForm, LabelWithLink, field} from '../components/AuthForm';
 import {Field, useAction} from '@ex-operato/design-kit';
 
 export default function Login() {
@@ -25,15 +25,20 @@ export default function Login() {
       busy={busy}
       submit="Sign In"
       onSubmit={submit}
-      links={
-        <>
-          <Link href="/forgot-password">Forgot password, or used Discord before?</Link>
-          <Link href="/register">Create an account</Link>
-        </>
+      secondary={
+        <Link href="/register" className="dk-btn secondary block">
+          Create an Account
+        </Link>
       }
     >
       <Field label="Email" name="email" type="email" autoComplete="username" required />
-      <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+      <Field
+        label={<LabelWithLink label="Password" link={<Link href="/forgot-password">Forgot password?</Link>} />}
+        name="password"
+        type="password"
+        autoComplete="current-password"
+        required
+      />
     </AuthForm>
   );
 }

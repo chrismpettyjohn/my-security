@@ -13,6 +13,7 @@ export const users = pgTable('users', {
   ...userColumns(),
   syncEnabled: boolean('sync_enabled').notNull().default(true),
   pollSeconds: integer('poll_seconds').notNull().default(10),
+  homeName: text('home_name'),
 });
 
 export const simplisafeAccounts = pgTable('simplisafe_accounts', {

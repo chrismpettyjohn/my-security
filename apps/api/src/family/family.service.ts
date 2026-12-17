@@ -18,7 +18,7 @@ import {
 const INVITE_TTL_MS = 60 * 60_000;
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-const homeName = (displayName: string) => `${displayName}'s home`;
+const homeName = (u: {displayName: string; homeName: string | null}) => u.homeName ?? `${u.displayName}'s home`;
 
 @Injectable()
 export class FamilyService {
@@ -41,9 +41,9 @@ export class FamilyService {
 
   async homes(userId: string): Promise<HomeSummary[]> {
     const [[me], shared] = await Promise.all([
-      this.db.select({displayName: users.displayName}).from(users).where(eq(users.id, userId)),
+      this.db.select({displayName: users.displayName, homeName: users.homeName}).from(users).where(eq(users.id, userId)),
       this.db
-        .select({ownerId: familyMembers.ownerId, role: familyMembers.role, displayName: users.displayName})
+        .select({ownerId: familyMembers.ownerId, role: familyMembers.role, displayName: users.displayName, homeName: users.homeName})
         .from(familyMembers)
         .innerJoin(users, eq(users.id, familyMembers.ownerId))
         .where(eq(familyMembers.userId, userId))
@@ -51,8 +51,8 @@ export class FamilyService {
     ]);
     if (!me) throw new NotFoundException();
     return [
-      {ownerId: userId, name: homeName(me.displayName), role: 'owner'},
-      ...shared.map(h => ({ownerId: h.ownerId, name: homeName(h.displayName), role: h.role})),
+      {ownerId: userId, name: homeName(me), role: 'owner'},
+      ...shared.map(h => ({ownerId: h.ownerId, name: homeName(h), role: h.role})),
     ];
   }
 
@@ -65,15 +65,15 @@ export class FamilyService {
     try {
       const [ids, [owner], memberElsewhere] = await Promise.all([
         this.audience(ownerId),
-        this.db.select({displayName: users.displayName}).from(users).where(eq(users.id, ownerId)),
+        this.db.select({displayName: users.displayName, homeName: users.homeName}).from(users).where(eq(users.id, ownerId)),
         this.db.select({userId: familyMembers.userId}).from(familyMembers).where(eq(familyMembers.userId, ownerId)).limit(1),
       ]);
       const homeNamed = typeof alert === 'function';
-      const n = homeNamed ? alert(homeName(owner?.displayName ?? 'Your')) : alert;
+      const n = homeNamed ? alert(owner ? homeName(owner) : 'Your home') : alert;
       if (!n) return;
       const sep = n.url?.includes('?') ? '&' : '?';
       const url = n.url ? `${n.url}${sep}home=${ownerId}` : n.url;
-      const named = owner && !homeNamed ? {...n, title: `${n.title} · ${homeName(owner.displayName)}`, url} : {...n, url};
+      const named = owner && !homeNamed ? {...n, title: `${n.title} · ${homeName(owner)}`, url} : {...n, url};
       const results = await Promise.allSettled(
         ids.map(id => this.notifications.notify(id, id !== ownerId || memberElsewhere.length ? named : {...n, url})),
       );
@@ -81,6 +81,11 @@ export class FamilyService {
     } catch (e) {
       this.log.warn(`alert to ${ownerId}'s home failed: ${errorMessage(e)}`);
     }
+  }
+
+  async rename(ownerId: string, name: string) {
+    await this.db.update(users).set({homeName: name}).where(eq(users.id, ownerId));
+    this.familyChanged(ownerId);
   }
 
   async view(ownerId: string, role: HomeRole): Promise<FamilyView> {

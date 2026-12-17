@@ -1,6 +1,4 @@
-import {useState} from 'react';
 import {setCurrentHome} from '../lib/home';
-import {JoinHomeSheet} from './JoinHomeSheet';
 import {logout, useAuth, badgeText, useUnread} from '../lib/client';
 import {Avatar, Menu, MenuHeader, MenuItem, MenuTrigger} from '@ex-operato/design-kit';
 
@@ -15,11 +13,9 @@ function CountBadge(p: {count: number; onAvatar?: boolean}) {
 export function UserMenu() {
   const u = useAuth(s => s.me);
   const unread = useUnread(s => s.count);
-  const [joining, setJoining] = useState(false);
   if (!u) return null;
   return (
-    <>
-      <Menu
+    <Menu
         trigger={t => (
           <MenuTrigger
             {...t}
@@ -39,7 +35,6 @@ export function UserMenu() {
           {!!unread && <CountBadge count={unread} />}
         </MenuItem>
         <MenuItem href="/settings">Settings</MenuItem>
-        <MenuItem onSelect={() => setJoining(true)}>Join a Home</MenuItem>
         <MenuItem
           danger
           onSelect={() => {
@@ -49,8 +44,6 @@ export function UserMenu() {
         >
           Log Out
         </MenuItem>
-      </Menu>
-      <JoinHomeSheet open={joining} onClose={() => setJoining(false)} />
-    </>
+    </Menu>
   );
 }

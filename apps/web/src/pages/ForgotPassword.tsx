@@ -31,7 +31,7 @@ export default function ForgotPassword() {
   return (
     <AuthForm
       title="Set a Password"
-      lede="Enter your email and we'll send you a link to set a new password. If you used to sign in with Discord, use the same email as your Discord account."
+      lede="Enter your email and we'll send you a link to set a new password."
       error={error}
       busy={busy}
       submit="Email Me a Link"
