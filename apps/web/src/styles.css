@@ -403,3 +403,7 @@
 .dk-cell:has(> .dk-cell-value) > .dk-cell-body {
   min-width: fit-content;
 }
+
+.options-menu {
+  display: contents;
+}

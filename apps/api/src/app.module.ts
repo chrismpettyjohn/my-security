@@ -10,6 +10,7 @@ import {CommandModule} from './command/command.module';
 import {HistoryModule} from './history/history.module';
 import {agentSource, agentVersion} from '@security/bridge';
 import {WELCOME} from './notification/notification.messages';
+import {AppNotificationModule} from './notification/notification.module';
 import {BRIDGE_OFFLINE_CHECKS_DISABLED, env, kitOptions} from './config';
 import {ApiKitModule, AuthModule, BridgeModule as KitBridgeModule, DatabaseModule, NotificationModule, RealtimeModule} from '@ex-operato/api-kit';
 
@@ -34,6 +35,7 @@ import {ApiKitModule, AuthModule, BridgeModule as KitBridgeModule, DatabaseModul
     AccountModule,
     StatusModule,
     HistoryModule,
+    AppNotificationModule,
   ],
 })
 export class AppModule {}

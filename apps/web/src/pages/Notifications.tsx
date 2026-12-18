@@ -1,8 +1,9 @@
 import {ago} from '../lib/format';
 import {useLocation} from 'wouter';
+import {OptionsMenu} from '../components/OptionsMenu';
 import type {UserNotification} from '@security/shared';
-import {useRealtime, fetchInbox, markAllRead, markRead} from '../lib/client';
-import {Button, Cell, Icon, IconButton, ListSection, PageHead, useAction, useResource} from '@ex-operato/design-kit';
+import {api, useRealtime, fetchInbox, markAllRead, markRead, refetchUnread} from '../lib/client';
+import {Cell, Icon, IconButton, ListSection, MenuItem, PageHead, useAction, useResource} from '@ex-operato/design-kit';
 
 export default function Notifications() {
   const [, nav] = useLocation();
@@ -22,6 +23,11 @@ export default function Notifications() {
       await markAllRead();
       await refetch();
     });
+  const clearAll = () =>
+    run(async () => {
+      await api('/notifications', {method: 'DELETE'});
+      await Promise.all([refetch(), refetchUnread()]);
+    });
   const open = async (n: UserNotification) => {
     if (!n.readAt) await read(n);
     if (n.url) nav(n.url);
@@ -30,10 +36,15 @@ export default function Notifications() {
   return (
     <>
       <PageHead title="Notifications" sub={unread ? `${unread} unread` : ''}>
-        {unread > 0 && (
-          <Button variant="gray" disabled={busy} onClick={readAll}>
-            Mark All as Read
-          </Button>
+        {items.length > 0 && (
+          <OptionsMenu label="Notification tools">
+            <MenuItem disabled={busy || !unread} onSelect={() => void readAll()}>
+              Mark as Read
+            </MenuItem>
+            <MenuItem danger disabled={busy} onSelect={() => void clearAll()}>
+              Delete Notifications
+            </MenuItem>
+          </OptionsMenu>
         )}
       </PageHead>
       {error && <p className="dk-error">{error}</p>}
