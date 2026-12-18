@@ -1,12 +1,13 @@
+import Join from './pages/Join';
 import '@ex-operato/design-kit/styles.css';
 import './styles.css';
-import Join from './pages/Join';
 import Login from './pages/Login';
 import {client} from './lib/client';
 import History from './pages/History';
 import Cameras from './pages/Cameras';
 import Register from './pages/Register';
 import Settings from './pages/Settings';
+import {SIGNUP_DISABLED} from './config';
 import Dashboard from './pages/Dashboard';
 import {Layout} from './components/Layout';
 import {StrictMode, useEffect} from 'react';
@@ -33,6 +34,8 @@ function Links() {
   return null;
 }
 
+const LoginRedirect = () => <Redirect to="/login" replace />;
+
 client.start();
 
 createRoot(document.getElementById('root')!).render(
@@ -41,7 +44,7 @@ createRoot(document.getElementById('root')!).render(
     <InstallGate>
       <Switch>
         <Route path="/login" component={Login} />
-        <Route path="/register" component={Register} />
+        <Route path="/register" component={SIGNUP_DISABLED ? LoginRedirect : Register} />
         <Route path="/forgot-password" component={ForgotPassword} />
         <Route path="/reset-password" component={ResetPassword} />
         <Route path="/join/:token" component={Join} />

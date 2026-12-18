@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import {SIGNUP_DISABLED} from '../config';
 import {setCurrentHome} from '../lib/home';
 import {api, useAuth} from '../lib/client';
 import {pendingInvite} from '../lib/invite';
@@ -34,7 +35,7 @@ export default function Join() {
   const accept = () => {
     if (signedIn) return void join();
     pendingInvite.set(token);
-    nav('/register');
+    nav(SIGNUP_DISABLED ? '/login' : '/register');
   };
   const decline = () => {
     pendingInvite.clear();

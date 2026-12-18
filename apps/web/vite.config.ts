@@ -20,4 +20,8 @@ function kitServiceWorker(): Plugin {
   };
 }
 
-export default defineConfig({plugins: [react(), kitServiceWorker()], server: {host: 'localhost', port: 5174, strictPort: true}});
+export default defineConfig({
+  plugins: [react(), kitServiceWorker()],
+  envPrefix: ['VITE_', 'DISABLE_SIGNUP'],
+  server: {host: 'localhost', port: 5174, strictPort: true},
+});

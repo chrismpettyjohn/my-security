@@ -1,9 +1,10 @@
 import {signIn} from '../lib/client';
 import {useAuth} from '../lib/client';
+import {SIGNUP_DISABLED} from '../config';
 import {afterSignInPath} from '../lib/invite';
 import {Link, Redirect, useLocation} from 'wouter';
-import {AuthForm, LabelWithLink, field} from '../components/AuthForm';
 import {Field, useAction} from '@ex-operato/design-kit';
+import {AuthForm, LabelWithLink, field} from '../components/AuthForm';
 
 export default function Login() {
   const [, nav] = useLocation();
@@ -26,9 +27,11 @@ export default function Login() {
       submit="Sign In"
       onSubmit={submit}
       secondary={
-        <Link href="/register" className="dk-btn secondary block">
-          Create an Account
-        </Link>
+        SIGNUP_DISABLED ? undefined : (
+          <Link href="/register" className="dk-btn secondary block">
+            Create an Account
+          </Link>
+        )
       }
     >
       <Field label="Email" name="email" type="email" autoComplete="username" required />
