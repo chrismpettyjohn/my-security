@@ -4,26 +4,33 @@ import type {Agent} from '@ex-operato/bridge-kit';
 import {SimplisafeEvents, type SimplisafeEvent} from './simplisafe.events';
 import {SimplisafeClient, USER_AGENT, type SimplisafeSystem} from './simplisafe.client';
 import {
+  BRIDGE_MEDIA,
   BRIDGE_REPORT,
   BRIDGE_SYNC,
+  CLIP_LIST_TYPE,
+  MEDIA_BRIDGE_VERSION,
+  MEDIA_ERROR_HEADER,
   errorMessage,
   type BridgeAction,
   type BridgeConfig,
   type BridgeSyncInput,
   type BridgeSyncResult,
   type CommandResultCode,
+  type MediaRequest,
   type SimplisafeState,
 } from '@security/shared';
 
-export const BRIDGE_VERSION = 6;
+export const BRIDGE_VERSION = MEDIA_BRIDGE_VERSION;
 const DEFAULT_POLL_MS = 10_000;
 const FAST_MS = 1_000;
 const SIMPLISAFE_FAST_MS = 8_000;
 const BLINK_FAST_MS = 20_000;
+const MAX_MEDIA_IN_FLIGHT = 2;
+const MEDIA_UPLOAD_TIMEOUT_MS = 60_000;
 
 type Command = NonNullable<BridgeSyncResult['commands']>[number];
 type SetStateCommand = Extract<Command, {kind: 'simplisafe_set_state'}>;
-type Link = Pick<Agent, 'publish' | 'on' | 'onReady' | 'wake' | 'log' | 'hostname'>;
+type Link = Pick<Agent, 'publish' | 'on' | 'onReady' | 'wake' | 'log' | 'hostname' | 'apiUrl' | 'token'>;
 
 export class BridgeRunner {
   private config: BridgeConfig = {syncEnabled: false, simplisafeSystemId: null, syncedNetworkIds: [], pollMs: DEFAULT_POLL_MS};
@@ -42,6 +49,8 @@ export class BridgeRunner {
   private blinkFastUntil = 0;
   private blinkExpected = new Map<string, boolean>();
   private inbox: BridgeSyncResult[] = [];
+  private mediaQueue: MediaRequest[] = [];
+  private mediaInFlight = 0;
   private readonly log: Agent['log'];
 
   constructor(private readonly link: Link) {
@@ -49,6 +58,10 @@ export class BridgeRunner {
     link.on<BridgeSyncResult>(BRIDGE_SYNC, result => {
       this.inbox.push(result);
       if (result.commands?.length || result.credentials || this.configChanged(result.config)) link.wake();
+    });
+    link.on<MediaRequest>(BRIDGE_MEDIA, req => {
+      this.mediaQueue.push(req);
+      this.pumpMedia();
     });
     link.onReady(() => link.wake());
   }
@@ -253,11 +266,58 @@ export class BridgeRunner {
     const blink = this.blink?.client;
     if (!blink?.linked) return undefined;
     try {
-      const networks = await blink.listNetworks();
+      const {networks, cameras} = await blink.readHomescreen();
       for (const n of networks) if (this.blinkExpected.get(n.id) === n.armed) this.blinkExpected.delete(n.id);
-      return {ok: true, networks, tokens: blink.takeRotatedTokens()};
+      return {ok: true, networks, cameras, tokens: blink.takeRotatedTokens()};
     } catch (e) {
       return {ok: false, error: errorMessage(e), networks: [], tokens: blink.takeRotatedTokens()};
+    }
+  }
+
+  private pumpMedia() {
+    while (this.mediaInFlight < MAX_MEDIA_IN_FLIGHT && this.mediaQueue.length) {
+      const req = this.mediaQueue.shift()!;
+      this.mediaInFlight++;
+      void this.answerMedia(req).finally(() => {
+        this.mediaInFlight--;
+        this.pumpMedia();
+      });
+    }
+  }
+
+  private async answerMedia(req: MediaRequest) {
+    let body: BodyInit | undefined;
+    let contentType = 'application/octet-stream';
+    let error: string | undefined;
+    try {
+      const blink = this.blink?.client;
+      if (!blink?.linked) throw new Error('Blink is not linked');
+      if (req.op === 'clips') {
+        body = JSON.stringify(await blink.listClips(req.cursor));
+        contentType = CLIP_LIST_TYPE;
+      } else {
+        const media = await blink.fetchMedia(req.path);
+        body = media.bytes;
+        contentType = media.contentType;
+      }
+    } catch (e) {
+      error = errorMessage(e);
+      this.log(`Blink ${req.op} request failed: ${error}`);
+    }
+    try {
+      const res = await fetch(`${this.link.apiUrl}/bridge/media/${encodeURIComponent(req.requestId)}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.link.token}`,
+          'Content-Type': contentType,
+          ...(error === undefined ? {} : {[MEDIA_ERROR_HEADER]: encodeURIComponent(error.slice(0, 500))}),
+        },
+        body: error === undefined ? body : '',
+        signal: AbortSignal.timeout(MEDIA_UPLOAD_TIMEOUT_MS),
+      });
+      if (!res.ok && res.status !== 410) this.log(`Media upload failed: HTTP ${res.status}`);
+    } catch (e) {
+      this.log(`Media upload failed: ${errorMessage(e)}`);
     }
   }
 

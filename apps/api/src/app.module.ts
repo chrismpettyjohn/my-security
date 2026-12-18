@@ -2,6 +2,7 @@ import {Module} from '@nestjs/common';
 import * as schema from './db/schema';
 import {migrator} from './db/migrate';
 import {DriftModule} from './drift/drift.module';
+import {CameraModule} from './camera/camera.module';
 import {FamilyModule} from './family/family.module';
 import {BridgeModule} from './bridge/bridge.module';
 import {StatusModule} from './status/status.module';
@@ -35,6 +36,7 @@ import {ApiKitModule, AuthModule, BridgeModule as KitBridgeModule, DatabaseModul
     AccountModule,
     StatusModule,
     HistoryModule,
+    CameraModule,
     AppNotificationModule,
   ],
 })

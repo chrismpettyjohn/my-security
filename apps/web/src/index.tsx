@@ -4,12 +4,14 @@ import Join from './pages/Join';
 import Login from './pages/Login';
 import {client} from './lib/client';
 import History from './pages/History';
+import Cameras from './pages/Cameras';
 import Register from './pages/Register';
 import Settings from './pages/Settings';
 import Dashboard from './pages/Dashboard';
 import {Layout} from './components/Layout';
 import {StrictMode, useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
+import CameraDetail from './pages/CameraDetail';
 import ResetPassword from './pages/ResetPassword';
 import Notifications from './pages/Notifications';
 import ForgotPassword from './pages/ForgotPassword';
@@ -47,6 +49,8 @@ createRoot(document.getElementById('root')!).render(
           <Layout>
             <Switch>
               <Route path="/" component={Dashboard} />
+              <Route path="/cameras" component={Cameras} />
+              <Route path="/cameras/:id" component={CameraDetail} />
               <Route path="/history" component={History} />
               <Route path="/settings" component={Settings} />
               <Route path="/notifications" component={Notifications} />

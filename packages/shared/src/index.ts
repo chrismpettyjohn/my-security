@@ -5,3 +5,4 @@ export * from './account';
 export * from './status';
 export * from './history';
 export * from './family';
+export * from './camera';

@@ -1,7 +1,7 @@
 import {HttpError, request} from './http';
 import {createHash, randomBytes} from 'node:crypto';
 import {CookieSession, isRedirect} from './cookie-session';
-import type {BlinkCredentials, BlinkTokens} from '@security/shared';
+import type {BlinkCamera, BlinkClip, BlinkClipPage, BlinkCredentials, BlinkTokens} from '@security/shared';
 
 const OAUTH_URL = 'https://api.oauth.blink.com';
 const AUTHORIZE_URL = `${OAUTH_URL}/oauth/v2/authorize`;
@@ -32,15 +32,84 @@ interface TokenResponse {
   expires_in?: number;
 }
 
-interface HomescreenResponse {
-  networks?: {id: number | string; name: string; armed: boolean}[];
+type RawId = number | string;
+
+interface RawDevice {
+  id: RawId;
+  network_id: RawId;
+  name?: string;
+  thumbnail?: string | null;
+  battery?: string;
 }
 
-export interface BlinkNetwork {
+interface HomescreenResponse {
+  networks?: {id: RawId; name: string; armed: boolean}[];
+  cameras?: RawDevice[];
+  owls?: RawDevice[];
+  doorbells?: RawDevice[];
+}
+
+interface MediaListResponse {
+  media?: {
+    id?: RawId;
+    created_at: string;
+    deleted?: boolean;
+    device_id?: RawId;
+    device_name?: string;
+    thumbnail?: string | null;
+    media?: string | null;
+  }[];
+}
+
+interface BlinkNetwork {
   id: string;
   name: string;
   armed: boolean;
 }
+
+export interface BlinkHomescreen {
+  networks: BlinkNetwork[];
+  cameras: BlinkCamera[];
+}
+
+export interface BlinkMedia {
+  bytes: ArrayBuffer;
+  contentType: string;
+}
+
+const DEVICE_LISTS = ['cameras', 'owls', 'doorbells'] as const;
+const CLIP_HISTORY_DAYS = 30;
+const MAX_CURSOR_LENGTH = 512;
+const CURSOR_SEPARATOR = '|';
+const MEDIA_TIMEOUT_MS = 60_000;
+const SAFE_PATH = /^\/(?!.*\.\.)[\w\-./~%]+(\?[\w\-.=&%]*)?$/;
+
+function mediaPath(path: string) {
+  if (!SAFE_PATH.test(path)) throw new Error('Refusing an unexpected Blink media path');
+  if (path.includes('ts=') || /\.(jpe?g|mp4)(\?|$)/i.test(path)) return path;
+  return path.includes('?') ? path.replace('?', '.jpg?') : `${path}.jpg`;
+}
+
+function apiPath(url: string | null | undefined): string | null {
+  if (!url) return null;
+  let path = url;
+  try {
+    const parsed = new URL(url, 'https://blink.invalid');
+    path = parsed.pathname + parsed.search;
+  } catch {
+    return null;
+  }
+  return SAFE_PATH.test(path) ? path.slice(0, 1000) : null;
+}
+
+function rawPaginationKey(text: string): string | null {
+  const match = /"pagination_key"\s*:\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?)/.exec(text);
+  if (!match) return null;
+  const value = match[1]!;
+  return value.startsWith('"') ? (JSON.parse(value) as string) : value;
+}
+
+const blinkSince = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, '+0000');
 
 const PAGE_HEADERS = {Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9'};
 const FORM_HEADERS = {Accept: '*/*', 'Content-Type': 'application/x-www-form-urlencoded', Origin: OAUTH_URL, Referer: SIGNIN_URL};
@@ -228,26 +297,95 @@ export class BlinkClient {
     return data;
   }
 
-  private async api<T>(label: string, path: string, init: RequestInit = {}): Promise<T> {
+  private async authed(path: string, init: RequestInit = {}, timeoutMs = 15_000): Promise<Response> {
     if (!this.tokens) throw new Error('Blink is not linked');
     if (Date.parse(this.tokens.accessExpiresAt) - Date.now() < REFRESH_MARGIN_MS) await this.refresh();
     const call = () =>
-      request<T>(label, `https://rest-${this.tokens!.tier}.immedia-semi.com/${path}`, {
+      fetch(`https://rest-${this.tokens!.tier}.immedia-semi.com/${path.replace(/^\//, '')}`, {
         ...init,
         headers: {'Content-Type': 'application/json', 'User-Agent': API_USER_AGENT, Authorization: `Bearer ${this.tokens!.accessToken}`},
+        signal: AbortSignal.timeout(timeoutMs),
       });
+    const res = await call();
+    if (res.status !== 401) return res;
+    await this.refresh();
+    return call();
+  }
+
+  private async api<T>(label: string, path: string, init: RequestInit = {}): Promise<T> {
+    const res = await this.authed(path, init);
+    const text = await res.text();
+    if (!res.ok) throw new HttpError(res.status, `${label} failed: HTTP ${res.status} ${text.slice(0, 300)}`.trim());
     try {
-      return await call();
-    } catch (e) {
-      if (!(e instanceof HttpError) || e.status !== 401) throw e;
-      await this.refresh();
-      return call();
+      return (text ? JSON.parse(text) : {}) as T;
+    } catch {
+      return {} as T;
     }
   }
 
-  async listNetworks(): Promise<BlinkNetwork[]> {
+  async readHomescreen(): Promise<BlinkHomescreen> {
     const data = await this.api<HomescreenResponse>('Blink homescreen', `api/v3/accounts/${this.tokens?.accountId}/homescreen`);
-    return (data.networks ?? []).map(n => ({id: String(n.id), name: n.name, armed: Boolean(n.armed)}));
+    const cameras: BlinkCamera[] = [];
+    for (const list of DEVICE_LISTS) {
+      for (const d of data[list] ?? []) {
+        cameras.push({
+          id: String(d.id),
+          networkId: String(d.network_id),
+          name: (d.name ?? `Camera ${d.id}`).slice(0, 200),
+          thumbnail: d.thumbnail && SAFE_PATH.test(d.thumbnail) ? d.thumbnail.slice(0, 1000) : null,
+          ...(d.battery ? {battery: String(d.battery).slice(0, 32)} : {}),
+        });
+      }
+    }
+    return {
+      networks: (data.networks ?? []).map(n => ({id: String(n.id), name: n.name, armed: Boolean(n.armed)})),
+      cameras: cameras.slice(0, 64),
+    };
+  }
+
+  async fetchMedia(path: string): Promise<BlinkMedia> {
+    const candidates = [...new Set([mediaPath(path), path])];
+    let failure: HttpError | undefined;
+    for (const candidate of candidates) {
+      const res = await this.authed(candidate, {}, MEDIA_TIMEOUT_MS);
+      if (res.ok) return {bytes: await res.arrayBuffer(), contentType: res.headers.get('content-type') ?? 'application/octet-stream'};
+      const detail = parseJson(await res.text().catch(() => ''))?.message;
+      const reason = typeof detail === 'string' && detail ? detail.slice(0, 200) : 'media request failed';
+      failure = new HttpError(res.status, `${reason} (HTTP ${res.status})`);
+      if (res.status !== 400 && res.status !== 404) break;
+    }
+    throw failure!;
+  }
+
+  async listClips(cursor: string | null): Promise<BlinkClipPage> {
+    const [startTime, key] = cursor?.includes(CURSOR_SEPARATOR)
+      ? cursor.split(CURSOR_SEPARATOR, 2)
+      : [blinkSince(new Date(Date.now() - CLIP_HISTORY_DAYS * 86_400_000)), null];
+    const query = new URLSearchParams({start_time: startTime!});
+    if (key) query.set('pagination_key', key);
+    const res = await this.authed(`api/v4/accounts/${this.tokens?.accountId}/media?${query}`, {method: 'POST'});
+    const text = await res.text();
+    if (!res.ok) {
+      if (key && res.status === 400) return {clips: [], cursor: null};
+      throw new HttpError(res.status, `Blink clips failed: HTTP ${res.status} ${text.slice(0, 300)}`.trim());
+    }
+    const data = (parseJson(text) ?? {}) as MediaListResponse;
+    const clips: BlinkClip[] = [];
+    for (const m of Array.isArray(data.media) ? data.media : []) {
+      const media = apiPath(m.media);
+      if (m.deleted || !media) continue;
+      clips.push({
+        id: m.id === undefined ? Bun.hash(media).toString() : String(m.id),
+        createdAt: m.created_at,
+        cameraId: m.device_id === undefined ? null : String(m.device_id),
+        cameraName: m.device_name ?? 'Camera',
+        thumbnail: apiPath(m.thumbnail),
+        media,
+      });
+    }
+    const next = rawPaginationKey(text);
+    const nextCursor = next && next !== key ? `${startTime}${CURSOR_SEPARATOR}${next}` : null;
+    return {clips, cursor: nextCursor && nextCursor.length <= MAX_CURSOR_LENGTH ? nextCursor : null};
   }
 
   async setArmed(networkId: string, armed: boolean): Promise<void> {

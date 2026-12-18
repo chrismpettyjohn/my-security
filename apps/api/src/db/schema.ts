@@ -64,6 +64,22 @@ export const systems = pgTable(
   t => [uniqueIndex('systems_user_kind_external_idx').on(t.userId, t.kind, t.externalId)],
 );
 
+export const blinkCameras = pgTable(
+  'blink_cameras',
+  {
+    id: id(),
+    userId: userRef(),
+    externalId: text('external_id').notNull(),
+    networkId: text('network_id').notNull(),
+    name: text('name').notNull(),
+    thumbnailPath: text('thumbnail_path'),
+    thumbnailAt: at('thumbnail_at'),
+    battery: text('battery'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  t => [uniqueIndex('blink_cameras_user_external_idx').on(t.userId, t.externalId)],
+);
+
 export const stateEvents = pgTable(
   'state_events',
   {

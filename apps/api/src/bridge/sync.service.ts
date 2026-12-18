@@ -1,13 +1,14 @@
 import {DB, type Db} from '../db/db.module';
 import {Inject, Injectable} from '@nestjs/common';
-import {and, desc, eq, gte, ne} from 'drizzle-orm';
 import {DriftService} from '../drift/drift.service';
 import {FamilyService} from '../family/family.service';
+import {and, desc, eq, gte, ne, notInArray} from 'drizzle-orm';
 import {decryptSecret, encryptSecret} from '../common/crypto.util';
 import {CommandService, commandTarget} from '../command/command.service';
 import {accountErrorAlert, securityAlert} from '../notification/notification.messages';
-import {blinkAccounts, commands, simplisafeAccounts, stateEvents, syncActions, systems, users} from '../db/schema';
+import {blinkAccounts, blinkCameras, commands, simplisafeAccounts, stateEvents, syncActions, systems, users} from '../db/schema';
 import type {
+  BlinkCamera,
   SimplisafeState,
   BlinkCredentials,
   BridgeAction,
@@ -24,6 +25,11 @@ type Observed = {id: string; name: string; state: SystemState};
 
 const ATTRIBUTION_WINDOW_MS = 5 * 60_000;
 const ACCOUNT_ERROR_GRACE_MS = 10 * 60_000;
+
+function thumbnailTime(path: string, fallback: Date): Date {
+  const ts = Number(/[?&]ts=(\d{9,11})/.exec(path)?.[1]);
+  return Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : fallback;
+}
 
 const errorSince = (account: {errorSince: Date | null}, ok: boolean, now: Date) => (ok ? null : (account.errorSince ?? now));
 
@@ -158,12 +164,45 @@ export class SyncService {
 
     if (!report.ok && errorOutlastedGrace(account, now)) void this.family.notifyHome(userId, accountErrorAlert('Blink', report.error));
 
+    if (report.ok && report.cameras) changed = (await this.recordCameras(userId, report.cameras, now)) || changed;
+
     const observed = report.networks.map(n => ({id: n.id, name: n.name, state: (n.armed ? 'armed' : 'disarmed') as SystemState}));
     const rows = await this.upsertSystems(userId, 'blink_network', observed, now, true);
     await this.recordActions(userId, input.actions);
     for (const n of observed) {
       const row = rows.find(r => r.externalId === n.id)!;
       changed = (await this.transition(userId, row, n.state, now, () => this.blinkSource(row, n.state, now))) || changed;
+    }
+    return changed;
+  }
+
+  private async recordCameras(userId: string, cameras: BlinkCamera[], now: Date): Promise<boolean> {
+    const existing = await this.db.select().from(blinkCameras).where(eq(blinkCameras.userId, userId));
+    let changed = false;
+    for (const c of cameras) {
+      const prev = existing.find(e => e.externalId === c.id);
+      const thumbnailMoved = prev?.thumbnailPath !== c.thumbnail;
+      const values = {
+        networkId: c.networkId,
+        name: c.name,
+        thumbnailPath: c.thumbnail,
+        thumbnailAt: thumbnailMoved ? (c.thumbnail ? thumbnailTime(c.thumbnail, now) : null) : (prev?.thumbnailAt ?? null),
+        battery: c.battery ?? null,
+      };
+      if (prev && !thumbnailMoved && prev.name === values.name && prev.networkId === values.networkId && prev.battery === values.battery) continue;
+      await this.db
+        .insert(blinkCameras)
+        .values({userId, externalId: c.id, ...values, updatedAt: now})
+        .onConflictDoUpdate({target: [blinkCameras.userId, blinkCameras.externalId], set: {...values, updatedAt: now}});
+      changed = true;
+    }
+    const seen = cameras.map(c => c.id);
+    const gone = existing.filter(e => !seen.includes(e.externalId));
+    if (gone.length) {
+      await this.db
+        .delete(blinkCameras)
+        .where(and(eq(blinkCameras.userId, userId), seen.length ? notInArray(blinkCameras.externalId, seen) : undefined));
+      changed = true;
     }
     return changed;
   }

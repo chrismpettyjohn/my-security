@@ -21,6 +21,15 @@ export const BlinkTokens = z.object({
 });
 export type BlinkTokens = z.infer<typeof BlinkTokens>;
 
+export const BlinkCamera = z.object({
+  id: Id,
+  networkId: Id,
+  name: z.string().max(200),
+  thumbnail: z.string().max(1000).nullable(),
+  battery: z.string().max(32).optional(),
+});
+export type BlinkCamera = z.infer<typeof BlinkCamera>;
+
 export const BridgeAction = z.object({
   at: Iso,
   networkId: Id,
@@ -53,6 +62,7 @@ export const BridgeSyncInput = z.object({
       ok: z.boolean(),
       error: z.string().max(1000).optional(),
       networks: z.array(z.object({id: Id, name: z.string().max(200), armed: z.boolean()})).max(32),
+      cameras: z.array(BlinkCamera).max(64).optional(),
       tokens: BlinkTokens.optional(),
     })
     .optional(),
@@ -96,6 +106,26 @@ export interface BridgeConfig {
 
 export const BRIDGE_REPORT = 'report';
 export const BRIDGE_SYNC = 'sync';
+export const BRIDGE_MEDIA = 'media';
+export const MEDIA_BRIDGE_VERSION = 7;
+export const MEDIA_ERROR_HEADER = 'x-media-error';
+export const CLIP_LIST_TYPE = 'application/vnd.security.clips';
+
+export type MediaRequest = {requestId: string} & ({op: 'thumbnail' | 'clip'; path: string} | {op: 'clips'; cursor: string | null});
+
+export interface BlinkClip {
+  id: string;
+  createdAt: string;
+  cameraId: string | null;
+  cameraName: string;
+  thumbnail: string | null;
+  media: string;
+}
+
+export interface BlinkClipPage {
+  clips: BlinkClip[];
+  cursor: string | null;
+}
 
 export interface BridgeSyncResult {
   config?: BridgeConfig;

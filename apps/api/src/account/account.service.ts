@@ -5,8 +5,8 @@ import {LiveService} from '../command/live.service';
 import {CommandService} from '../command/command.service';
 import {authorizeUrl, codeVerifier} from './simplisafe-oauth.util';
 import {encryptSecret, decryptSecret} from '../common/crypto.util';
-import {blinkAccounts, simplisafeAccounts, systems, users} from '../db/schema';
 import {BadRequestException, Inject, Injectable, NotFoundException} from '@nestjs/common';
+import {blinkAccounts, blinkCameras, simplisafeAccounts, systems, users} from '../db/schema';
 import type {AccountStatus, ProviderLoginInput, Settings, SettingsInput, SystemPatchInput} from '@security/shared';
 
 type SimplisafeRow = typeof simplisafeAccounts.$inferSelect;
@@ -72,6 +72,7 @@ export class AccountService {
         updatedAt: new Date(),
       })
       .where(eq(blinkAccounts.userId, userId));
+    await this.db.delete(blinkCameras).where(eq(blinkCameras.userId, userId));
     this.live.bridgeChanged(userId);
   }
 
