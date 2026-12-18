@@ -1,6 +1,6 @@
 import {setCurrentHome} from '../lib/home';
 import {logout, useAuth, badgeText, useUnread} from '../lib/client';
-import {Avatar, Menu, MenuHeader, MenuItem, MenuTrigger} from '@ex-operato/design-kit';
+import {Avatar, Menu, MenuHeader, MenuItem, MenuSeparator, MenuTrigger} from '@ex-operato/design-kit';
 
 function CountBadge(p: {count: number; onAvatar?: boolean}) {
   return (
@@ -34,6 +34,8 @@ export function UserMenu() {
         Notifications
         {!!unread && <CountBadge count={unread} />}
       </MenuItem>
+      <MenuItem href="/history">Activity Log</MenuItem>
+      <MenuSeparator />
       <MenuItem href="/settings">Settings</MenuItem>
       <MenuItem
         danger

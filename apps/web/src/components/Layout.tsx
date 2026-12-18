@@ -1,7 +1,7 @@
 import {UserMenu} from './UserMenu';
 import {HomeMenu} from './HomeMenu';
 import type {ReactNode} from 'react';
-import {Link, Redirect} from 'wouter';
+import {Redirect} from 'wouter';
 import {useAuth} from '../lib/client';
 import {PushPrompt} from './PushPrompt';
 import {useCurrentHome} from '../lib/home';
@@ -16,15 +16,7 @@ export function Layout(props: {children: ReactNode}) {
       <Navbar
         tone="tinted"
         tint="#5e5ce6"
-        brand={
-          <>
-            <Brand href="/" mark={<img src="/logo.svg" alt="" />} name="MySecurity" />
-            <nav className="nav-links">
-              <Link href="/">Dashboard</Link>
-              <Link href="/history">History</Link>
-            </nav>
-          </>
-        }
+        brand={<Brand href="/" mark={<img src="/logo.svg" alt="" />} name="MySecurity" />}
       >
         <HomeMenu />
         <UserMenu />

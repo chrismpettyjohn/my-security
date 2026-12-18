@@ -36,7 +36,7 @@ export default function History() {
 
   return (
     <div>
-      <PageHead title="History" sub="Every SimpliSafe and Blink change the bridge has seen, what sync did about it, and when the two disagreed." />
+      <PageHead title="Activity Log" />
       <Segmented className="filter-bar" label="Show" value={filter} options={FILTER_OPTIONS} onChange={f => f !== filter && setFilter(f)} />
       {error && <p className="dk-error">{error}</p>}
       <Timeline entries={entries} empty={busy ? 'Loading…' : 'Nothing recorded yet.'} />

@@ -29,7 +29,7 @@ export default function Notifications() {
 
   return (
     <>
-      <PageHead title="Notifications" sub={unread ? `${unread} unread` : 'All caught up'}>
+      <PageHead title="Notifications" sub={unread ? `${unread} unread` : ''}>
         {unread > 0 && (
           <Button variant="gray" disabled={busy} onClick={readAll}>
             Mark All as Read
@@ -37,7 +37,7 @@ export default function Notifications() {
         )}
       </PageHead>
       {error && <p className="dk-error">{error}</p>}
-      <ListSection foot="Read notifications stay here in your history.">
+      <ListSection>
         {items.length ? (
           items.map(n => (
             <Cell
